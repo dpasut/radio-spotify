@@ -26,7 +26,7 @@ TORONTO = ZoneInfo("America/Toronto")
 ARCHIVE_URL = (
     "https://globalnewselection.s3.amazonaws.com/fm-playlist/results/{callsign}_pl_{day}.js"
 )
-USER_AGENT = "top-radio-to-spotify (+https://github.com/dpasut/Top-Radio-to-spotify)"
+USER_AGENT = "radio-spotify (+https://github.com/dpasut/radio-spotify)"
 
 _JSONP = re.compile(r"^\s*[\w$.]+\((.*)\)\s*;?\s*$", re.S)
 _CLOCK = re.compile(r"^(\d{1,2}):(\d{2})\s*([AP]M)$")

@@ -40,14 +40,14 @@ jobs:
 
       - name: Fetch play history
         id: ingest
-        run: uv run --no-sync top-radio-to-spotify ingest
+        run: uv run --no-sync radio-spotify ingest
 
       - name: Update Spotify playlists
         env:
           SPOTIPY_CLIENT_ID: ${{ secrets.SPOTIPY_CLIENT_ID }}
           SPOTIPY_CLIENT_SECRET: ${{ secrets.SPOTIPY_CLIENT_SECRET }}
           SPOTIFY_REFRESH_TOKEN: ${{ secrets.SPOTIFY_REFRESH_TOKEN }}
-        run: uv run --no-sync top-radio-to-spotify sync
+        run: uv run --no-sync radio-spotify sync
 
       # Save new plays even if the Spotify step failed: the station only keeps ~9 days.
       - name: Upload database

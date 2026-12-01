@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from top_radio_to_spotify import edge
+from radio_spotify import edge
 
 FIXTURE = Path(__file__).parent / "fixtures" / "CFNYFM_pl_2026-11-30.js"
 

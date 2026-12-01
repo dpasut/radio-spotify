@@ -1,5 +1,5 @@
 [project]
-name = "top-radio-to-spotify"
+name = "radio-spotify"
 version = "2.0.0"
 description = "Turn 102.1 the Edge's play history into Spotify playlists"
 readme = "README.md"
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-top-radio-to-spotify = "top_radio_to_spotify.cli:main"
+radio-spotify = "radio_spotify.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]

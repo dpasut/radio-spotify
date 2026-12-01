@@ -1,4 +1,4 @@
-"""Command line interface: top-radio-to-spotify {ingest,rank,sync,update,auth,import-legacy}."""
+"""Command line interface: radio-spotify {ingest,rank,sync,update,auth,import-legacy}."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ from datetime import date, datetime, timedelta
 
 from . import edge, store
 
-log = logging.getLogger("top_radio_to_spotify")
+log = logging.getLogger("radio_spotify")
 
 LOOKBACK_DAYS = 14  # the archive keeps ~9 days; look a bit further to be safe
 FINAL_AFTER = timedelta(hours=3)  # the archive is written just after midnight
 STATION_NAME = "102.1 The Edge"
-REPO_URL = "github.com/dpasut/Top-Radio-to-spotify"
+REPO_URL = "github.com/dpasut/radio-spotify"
 FAR_FUTURE = 2**62
 
 
@@ -38,7 +38,9 @@ def playlists(now: datetime, years: list[int]) -> list[tuple[str, str, tuple[int
     out = [(f"Top 100 This Week on {STATION_NAME}", "in the last 7 days", week_window(now))]
     for y in years:
         out.append((f"Top 100 on {STATION_NAME} in {y}", f"in {y}", year_window(y)))
-    out.append((f"Top 100 on {STATION_NAME} of All Time", "since 2017", (0, FAR_FUTURE)))
+    out.append(
+        (f"Top 100 on {STATION_NAME} of All Time", "across every play recorded", (0, FAR_FUTURE))
+    )
     return out
 
 
@@ -134,7 +136,7 @@ def _warn_if_refresh_token_rotated(auth) -> None:
     if old and token.get("refresh_token") and token["refresh_token"] != old:
         msg = (
             "Spotify issued a new refresh token; update the SPOTIFY_REFRESH_TOKEN secret"
-            " (run `top-radio-to-spotify auth` locally)"
+            " (run `radio-spotify auth` locally)"
         )
         print(f"::warning::{msg}" if os.environ.get("GITHUB_ACTIONS") else msg, file=sys.stderr)
 
@@ -167,7 +169,7 @@ def cmd_import_legacy(args, conn, now: datetime) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="top-radio-to-spotify",
+        prog="radio-spotify",
         description="Turn 102.1 the Edge's play history into Spotify playlists.",
     )
     p.add_argument(

@@ -213,6 +213,35 @@ wheels = [
 ]
 
 [[package]]
+name = "radio-spotify"
+version = "2.0.0"
+source = { editable = "." }
+dependencies = [
+    { name = "requests" },
+    { name = "spotipy" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "requests", specifier = ">=2.32,<3" },
+    { name = "spotipy", specifier = ">=2.26,<3" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff", specifier = ">=0.8" },
+]
+
+[[package]]
 name = "redis"
 version = "8.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -273,35 +302,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/88/00/2de6f99c9b8e5fd519fd55b11ec94b8e97a51e8a9fdf546edfe6aaf8727b/spotipy-2.26.0.tar.gz", hash = "sha256:df6a25d8209072efa8cea165608ee644884e3804f8762b6d8e06ca1a5c7f8a63", size = 45292, upload-time = "2026-03-03T16:37:39.367Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f5/ff/594b82c19b3291eb3f9454beba7f74f19753035fb9b3e54eebd5ae5013a6/spotipy-2.26.0-py3-none-any.whl", hash = "sha256:2726854ddfa0e5624aada592e737832ec75bdc00ae12c102779f8bd995329d49", size = 31985, upload-time = "2026-03-03T16:37:38.225Z" },
-]
-
-[[package]]
-name = "top-radio-to-spotify"
-version = "2.0.0"
-source = { editable = "." }
-dependencies = [
-    { name = "requests" },
-    { name = "spotipy" },
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "requests", specifier = ">=2.32,<3" },
-    { name = "spotipy", specifier = ">=2.26,<3" },
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=8" },
-    { name = "ruff", specifier = ">=0.8" },
 ]
 
 [[package]]

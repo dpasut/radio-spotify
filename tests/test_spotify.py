@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from top_radio_to_spotify import spotify, store
+from radio_spotify import spotify, store
 
 
 @pytest.mark.parametrize(

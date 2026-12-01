@@ -2,8 +2,8 @@ import json
 import sqlite3
 from datetime import date
 
-from top_radio_to_spotify import edge, store
-from top_radio_to_spotify.edge import Play
+from radio_spotify import edge, store
+from radio_spotify.edge import Play
 
 from .test_edge import load_fixture
 
@@ -86,7 +86,7 @@ def test_import_legacy(tmp_path):
         }
         indie_blob = {
             "events": [
-                {"artist": "B", "title": "y", "id": 1500000000},
+                {"artist": "B", "title": "y", "id": "1500000000.577328"},
                 {"artist": "B", "title": "y", "id": 1500003600000},  # milliseconds
                 {"artist": "B", "title": "", "id": 1500007200},
             ]
@@ -112,4 +112,16 @@ def test_import_legacy(tmp_path):
         ("edge", 1500003600, "legacy"),
         ("indie", 1500000000, "legacy"),
         ("indie", 1500003600, "legacy"),
+    ]
+
+
+def test_rank_merges_case_variants():
+    conn = fresh()
+    store.add_plays(
+        conn,
+        "edge",
+        [Play(1, "ARKELLS", "KNOCKING AT THE DOOR"), Play(2, "Arkells", "Knocking At The Door")],
+    )
+    assert store.rank(conn, "edge", 0, 10, now=0) == [
+        store.Ranked("Arkells", "Knocking At The Door", 2)
     ]

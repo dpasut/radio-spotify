@@ -106,9 +106,11 @@ def rank(
     """Most-played songs with start <= played_at < end."""
     now = time.time() if now is None else now
     rows = conn.execute(
-        "SELECT artist, song, count(*) FROM plays"
+        # Case-insensitive, so the 2018 data's "ARKELLS" counts with "Arkells"; max() picks
+        # the mixed-case spelling for display.
+        "SELECT max(artist), max(song), count(*) FROM plays"
         " WHERE station = ? AND played_at >= ? AND played_at < ?"
-        " GROUP BY artist, song",
+        " GROUP BY artist COLLATE NOCASE, song COLLATE NOCASE",
         (station, start, end),
     ).fetchall()
     rows.sort(key=lambda r: (-r[2], _tiebreak(r[0], r[1], now)))
@@ -162,7 +164,7 @@ def import_legacy(conn: sqlite3.Connection, legacy_path: str | Path) -> dict[str
             for e in data.get("events", []):
                 ts = e.get("id")
                 if e.get("artist") and e.get("title") and ts:
-                    ts = int(ts)
+                    ts = int(float(ts))  # e.g. "1375329773.577328"
                     ts = ts // 1000 if ts > 10**11 else ts  # tolerate milliseconds
                     plays.setdefault(station, []).append(
                         Play(ts, e["artist"].strip(), e["title"].strip())

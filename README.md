@@ -1,7 +1,7 @@
-# Top Radio to Spotify
+# radio-spotify
 
-[![CI](https://github.com/dpasut/Top-Radio-to-spotify/actions/workflows/ci.yml/badge.svg)](https://github.com/dpasut/Top-Radio-to-spotify/actions/workflows/ci.yml)
-[![Update playlists](https://github.com/dpasut/Top-Radio-to-spotify/actions/workflows/update.yml/badge.svg)](https://github.com/dpasut/Top-Radio-to-spotify/actions/workflows/update.yml)
+[![CI](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml/badge.svg)](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml)
+[![Update playlists](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml/badge.svg)](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml)
 
 Spotify playlists of the songs Toronto's **102.1 the Edge** plays most, rebuilt every day from the
 station's own play history.
@@ -11,7 +11,7 @@ station's own play history.
 <!-- Replace with links once the first scheduled run has created the playlists. -->
 - **Top 100 This Week on 102.1 The Edge**: the last 7 days
 - **Top 100 on 102.1 The Edge in 2026**: this calendar year
-- **Top 100 on 102.1 The Edge of All Time**: every play recorded since 2017
+- **Top 100 on 102.1 The Edge of All Time**: every play recorded
 
 ## How it works
 
@@ -27,7 +27,7 @@ The database is kept as an asset on the [`data` release](../../releases/tag/data
 history is downloadable.
 
 ```console
-$ top-radio-to-spotify rank -n 3
+$ radio-spotify rank -n 3
   1.   24 plays  Jack White - That's How I'm Feeling
   2.   23 plays  Cage The Elephant - Beaches In Tennessee
   3.   23 plays  Sublime - Until The Sun Explodes
@@ -38,11 +38,11 @@ $ top-radio-to-spotify rank -n 3
 Needs Python 3.12+. With [uv](https://docs.astral.sh/uv/):
 
 ```sh
-git clone https://github.com/dpasut/Top-Radio-to-spotify
-cd Top-Radio-to-spotify
+git clone https://github.com/dpasut/radio-spotify
+cd radio-spotify
 uv sync
-uv run top-radio-to-spotify ingest    # fetch the last ~9 days into data.db
-uv run top-radio-to-spotify rank      # this week's top 25; no Spotify account needed
+uv run radio-spotify ingest    # fetch the last ~9 days into data.db
+uv run radio-spotify rank      # this week's top 25; no Spotify account needed
 ```
 
 (Or `pip install .` and drop the `uv run`.)
@@ -54,9 +54,9 @@ uv run top-radio-to-spotify rank      # this week's top 25; no Spotify account n
    development mode.
 2. Copy `.env.example` to `.env`, fill in the client ID and secret, then load it
    (`set -a; . ./.env; set +a`).
-3. Run `uv run top-radio-to-spotify auth`. A browser opens to log in, and the token is cached in
+3. Run `uv run radio-spotify auth`. A browser opens to log in, and the token is cached in
    `.spotify-token-cache`.
-4. Run `uv run top-radio-to-spotify update` to ingest and update the playlists.
+4. Run `uv run radio-spotify update` to ingest and update the playlists.
    - `sync --dry-run` does the Spotify searches without changing any playlists.
    - `--year 2018` (repeatable) updates a specific year's playlist.
 
@@ -64,7 +64,7 @@ uv run top-radio-to-spotify rank      # this week's top 25; no Spotify account n
 
 [`update.yml`](.github/workflows/update.yml) runs every morning. To set it up on a fork:
 
-1. Run `top-radio-to-spotify auth` locally and copy the refresh token it prints.
+1. Run `radio-spotify auth` locally and copy the refresh token it prints.
 2. Add the repository secrets `SPOTIPY_CLIENT_ID`, `SPOTIPY_CLIENT_SECRET` and `SPOTIFY_REFRESH_TOKEN`.
 3. Start the workflow once from the Actions tab. The first run creates the `data` release.
 
@@ -83,10 +83,11 @@ the Actions tab if that happens.
 sqlite3 data.db "SELECT artist, song, count(*) FROM plays GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 10"
 ```
 
-Plays from the original 2017–2019 version are marked `source = 'legacy'`. Their song counts are
-right, but their times can be off by up to a day, because of a date-parsing bug in that version.
-They include some plays from Indie88 (`station = 'indie'`), whose feed no longer exists. The
-Python 2 code is preserved at the [`legacy-python2`](../../tree/legacy-python2) tag.
+History starts in November 2026. A few days of plays survive from the original Python 2 version
+(the Edge in January 2018, and Indie88 in August 2013 under `station = 'indie'`). They're marked
+`source = 'legacy'`. Their song counts are right, but their times can be off by up to a day,
+because of a date-parsing bug in that version. The Python 2 code is preserved at the
+[`legacy-python2`](../../tree/legacy-python2) tag.
 
 ## Development
 

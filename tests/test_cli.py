@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from top_radio_to_spotify import cli, edge, store
+from radio_spotify import cli, edge, store
 
 from .test_edge import FIXTURE
 
