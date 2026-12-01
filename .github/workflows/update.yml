@@ -22,7 +22,7 @@ jobs:
       RADIO_DB_PATH: data.db
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.1
         with:
           python-version: "3.12"
       - run: uv sync --frozen --no-dev
