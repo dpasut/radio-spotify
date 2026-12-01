@@ -1,0 +1,164 @@
+import time
+
+import pytest
+
+from top_radio_to_spotify import spotify, store
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Mumford & Sons Ft. Hozier", "Mumford & Sons"),
+        ("Weezer ft. Wednesday", "Weezer"),
+        ("Artist featuring Someone", "Artist"),
+        ("The Beaches", "The Beaches"),
+        ("Florence + The Machine", "Florence + The Machine"),
+    ],
+)
+def test_clean_artist(raw, expected):
+    assert spotify.clean_artist(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("The Cave", "The Cave"),
+        ("Into The Void", "Into The Void"),
+        ("Song (Remastered 2005)", "Song"),
+        ("Song [Radio Edit]", "Song"),
+        ("Song ft. Someone", "Song"),
+        ("(Untitled)", "(Untitled)"),
+    ],
+)
+def test_clean_title(raw, expected):
+    assert spotify.clean_title(raw) == expected
+
+
+def track(tid, *artists):
+    return {"id": tid, "artists": [{"name": a} for a in artists]}
+
+
+class FakeSpotify:
+    def __init__(self, search_results=None, playlist_pages=None):
+        self.search_results = search_results or {}
+        self.searches = []
+        self.pages = playlist_pages or [{"items": [], "next": None}]
+        self.calls = []
+
+    # search
+    def search(self, q, limit, type):
+        self.searches.append(q)
+        return {"tracks": {"items": self.search_results.get(q, [])}}
+
+    # playlists
+    def current_user_playlists(self, limit):
+        return self.pages[0]
+
+    def next(self, page):
+        return self.pages[self.pages.index(page) + 1]
+
+    def current_user_playlist_create(self, name, public, description):
+        self.calls.append(("create", name))
+        return {"id": "new"}
+
+    def playlist_change_details(self, pid, description):
+        self.calls.append(("details", pid))
+
+    def playlist_replace_items(self, pid, items):
+        self.calls.append(("replace", pid, list(items)))
+
+    def playlist_add_items(self, pid, items):
+        self.calls.append(("add", pid, list(items)))
+
+
+def test_search_prefers_field_query_and_checks_artist():
+    sp = FakeSpotify(
+        {
+            'track:"The Cave" artist:"Mumford & Sons"': [
+                track("cover", "Some Cover Band"),
+                track("real", "Mumford & Sons"),
+            ],
+        }
+    )
+    assert spotify.search_track(sp, "Mumford & Sons Ft. Hozier", "The Cave") == "real"
+    assert len(sp.searches) == 1
+
+
+def test_search_falls_back_to_plain_query():
+    sp = FakeSpotify({"Beyonce Halo": [track("halo", "Beyoncé")]})
+    assert spotify.search_track(sp, "Beyonce", "Halo") == "halo"
+    assert sp.searches == ['track:"Halo" artist:"Beyonce"', "Beyonce Halo"]
+
+
+def test_search_rejects_wrong_artist():
+    sp = FakeSpotify({"A x": [track("wrong", "Somebody Else")]})
+    assert spotify.search_track(sp, "A", "x") is None
+
+
+def test_resolve_tracks_uses_cache_dedupes_and_caches_misses():
+    conn = store.connect(":memory:")
+    store.save_track(conn, "Cached", "song", "cached-id")
+    sp = FakeSpotify({'track:"x" artist:"A"': [track("a-id", "A")]})
+    songs = [("Cached", "song"), ("A", "x"), ("A", "x (Live)"), ("Missing", "song")]
+    sp.search_results['track:"x" artist:"A"'] = [track("a-id", "A")]
+    ids = spotify.resolve_tracks(sp, conn, songs)
+    # "x (Live)" cleans to "x" and resolves to the same id, so it's deduped
+    assert ids == ["cached-id", "a-id"]
+    assert store.load_track_cache(conn)[("Missing", "song")][0] is None
+
+    n = len(sp.searches)
+    spotify.resolve_tracks(sp, conn, songs)
+    assert len(sp.searches) == n  # hits and recent misses both come from the cache
+
+
+def test_resolve_tracks_retries_old_misses(monkeypatch):
+    conn = store.connect(":memory:")
+    store.save_track(conn, "Missing", "song", None)
+    sp = FakeSpotify()
+    cache = store.load_track_cache(conn)
+    spotify.resolve_tracks(sp, conn, [("Missing", "song")], cache=cache)
+    assert sp.searches == []
+    monkeypatch.setattr(time, "time", lambda: 10**10)
+    spotify.resolve_tracks(sp, conn, [("Missing", "song")], cache=cache)
+    assert len(sp.searches) == 2
+
+
+def test_resolve_tracks_stops_at_want():
+    conn = store.connect(":memory:")
+    for i in range(10):
+        store.save_track(conn, f"a{i}", "s", f"id{i}")
+    sp = FakeSpotify()
+    assert spotify.resolve_tracks(sp, conn, [(f"a{i}", "s") for i in range(10)], want=3) == [
+        "id0",
+        "id1",
+        "id2",
+    ]
+
+
+def test_find_playlist_paginates_and_checks_owner():
+    p1 = {"items": [{"id": "x", "name": "Top", "owner": {"id": "someone"}}, None], "next": "page2"}
+    p2 = {"items": [{"id": "mine", "name": "Top", "owner": {"id": "me"}}], "next": None}
+    sp = FakeSpotify(playlist_pages=[p1, p2])
+    assert spotify.find_playlist(sp, "Top", "me") == "mine"
+    assert spotify.find_playlist(sp, "Other", "me") is None
+
+
+def test_sync_creates_and_replaces():
+    sp = FakeSpotify()
+    ids = [f"t{i}" for i in range(30)] + ["t0"]
+    assert spotify.sync_playlist(sp, "Top", ids, "desc", "me") == "new"
+    assert sp.calls[0] == ("create", "Top")
+    assert sp.calls[1] == ("replace", "new", [f"t{i}" for i in range(30)])
+
+
+def test_sync_updates_existing():
+    page = {"items": [{"id": "pl", "name": "Top", "owner": {"id": "me"}}], "next": None}
+    sp = FakeSpotify(playlist_pages=[page])
+    spotify.sync_playlist(sp, "Top", [f"t{i}" for i in range(25)], "desc", "me")
+    assert [c[0] for c in sp.calls] == ["details", "replace"]
+
+
+def test_sync_refuses_to_shrink_playlist_to_nothing():
+    sp = FakeSpotify()
+    assert spotify.sync_playlist(sp, "Top", ["t1", "t2"], "desc", "me") is None
+    assert sp.calls == []

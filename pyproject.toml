@@ -1,0 +1,33 @@
+[project]
+name = "top-radio-to-spotify"
+version = "2.0.0"
+description = "Turn 102.1 the Edge's play history into Spotify playlists"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Daniel Pasut" }]
+requires-python = ">=3.12"
+dependencies = [
+    "requests>=2.32,<3",
+    "spotipy>=2.26,<3",
+    "tzdata; sys_platform == 'win32'",
+]
+
+[project.scripts]
+top-radio-to-spotify = "top_radio_to_spotify.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
