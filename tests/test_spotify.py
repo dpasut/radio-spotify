@@ -162,3 +162,27 @@ def test_sync_refuses_to_shrink_playlist_to_nothing():
     sp = FakeSpotify()
     assert spotify.sync_playlist(sp, "Top", ["t1", "t2"], "desc", "me") is None
     assert sp.calls == []
+
+
+def test_ci_auth_uses_refresh_token_without_prompting(monkeypatch):
+    monkeypatch.setenv("SPOTIPY_CLIENT_ID", "id")
+    monkeypatch.setenv("SPOTIPY_CLIENT_SECRET", "secret")
+    monkeypatch.setenv("SPOTIFY_REFRESH_TOKEN", "stored-refresh")
+    auth = spotify.make_auth()
+    seen = []
+
+    def fake_refresh(refresh_token):
+        seen.append(refresh_token)
+        return {
+            "access_token": "fresh",
+            "refresh_token": refresh_token,
+            "expires_at": int(time.time()) + 3600,
+            "scope": spotify.SCOPE,
+        }
+
+    monkeypatch.setattr(auth, "refresh_access_token", fake_refresh)
+    monkeypatch.setattr(
+        auth, "get_auth_response", lambda *a, **k: pytest.fail("tried to prompt for login")
+    )
+    assert auth.get_access_token(as_dict=False) == "fresh"
+    assert seen == ["stored-refresh"]

@@ -10,7 +10,7 @@ station's own play history.
 
 <!-- Replace with links once the first scheduled run has created the playlists. -->
 - **Top 100 This Week on 102.1 The Edge**: the last 7 days
-- **Top 100 on 102.1 The Edge in 2026**: this calendar year
+- **Top 100 on 102.1 The Edge in <year>**: the current calendar year
 - **Top 100 on 102.1 The Edge of All Time**: every play recorded
 
 ## How it works
