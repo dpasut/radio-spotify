@@ -80,14 +80,17 @@ the Actions tab if that happens.
 - `track_cache`: Spotify search results.
 
 ```sh
-sqlite3 data.db "SELECT artist, song, count(*) FROM plays GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 10"
+sqlite3 data.db "SELECT artist, song, count(*) FROM plays WHERE station = 'edge' GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 10"
 ```
 
-History starts in November 2026. A few days of plays survive from the original Python 2 version
-(the Edge in January 2018, and Indie88 in August 2013 under `station = 'indie'`). They're marked
-`source = 'legacy'`. Their song counts are right, but their times can be off by up to a day,
-because of a date-parsing bug in that version. The Python 2 code is preserved at the
-[`legacy-python2`](../../tree/legacy-python2) tag.
+The history has two parts:
+- **The original version (2016–2018):** about 88,600 Edge plays from December 2016 to January
+  2018, and about 549,000 Indie88 plays from August 2013 to January 2018 (`station = 'indie'`).
+  These are marked `source = 'legacy'`. Their song counts are right, but their times can be off by
+  up to a day, because of a date-parsing bug in that version.
+- **This version:** from November 2026.
+
+The Python 2 code is preserved at the [`legacy-python2`](../../tree/legacy-python2) tag.
 
 ## Development
 
