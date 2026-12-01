@@ -1,26 +1,106 @@
-**This application is once again under development. LOTS will change over the coming weeks. Sorry for the lack of development in the last few months.**
+# Top Radio to Spotify
 
-# Getting your spotify credentials
-1. Go to <https://developer.spotify.com/dashboard/applications> and create your application.
-2. Visit the dashboard of your application and get the client id, this is your `spotify_id` and client secret, this is your `spotify_secret`. Your `spotify_username` is the username used to create the application on the Spotify website. 
+[![CI](https://github.com/dpasut/Top-Radio-to-spotify/actions/workflows/ci.yml/badge.svg)](https://github.com/dpasut/Top-Radio-to-spotify/actions/workflows/ci.yml)
+[![Update playlists](https://github.com/dpasut/Top-Radio-to-spotify/actions/workflows/update.yml/badge.svg)](https://github.com/dpasut/Top-Radio-to-spotify/actions/workflows/update.yml)
 
-# Setup
-1. Copy `creds.json.example` to `creds.json`, and fill in your `spotify_id`, `spotify_secret`, and `spotify_username`.
-2. Run `get-spotify-token.py <your-spotify-username>` and follow the instructions to get a token for accessing your playlist stuff. Put this in your `creds.json` file.
+Spotify playlists of the songs Toronto's **102.1 the Edge** plays most, rebuilt every day from the
+station's own play history.
 
-# Usage
-1. Run `python2 playlist.py` to scrape the music stream and create/update the playlist! See **Info** for more details.
-2. Enjoy!
+## The playlists
 
-# Info
-All the songs will be stored in `data.db`, and you can look at them using `sqlite3`. To ensure a working version of `sqlite3`, a Docker image has been included. Once Docker is installed, run `make sqlite3`.
+<!-- Replace with links once the first scheduled run has created the playlists. -->
+- **Top 100 This Week on 102.1 The Edge**: the last 7 days
+- **Top 100 on 102.1 The Edge in 2026**: this calendar year
+- **Top 100 on 102.1 The Edge of All Time**: every play recorded since 2017
 
-Right now, `playlist.py` creates or updates three playlists on your spotify account with the top 100 most played songs in the last week, all time, and of 2017. It uploads the songs in order of play count.
+## How it works
 
-# Automation
-A simple bash script, `auto.sh.example` is included to easily keep the playlists up to date with cron. To use:
-1. Copy `auto.sh.example` to `auto.sh`
-2. Type `chmod +x auto.sh` in terminal.
-3. Within `auto.sh`, change `<folder path>` to the correct path.
-1. Type `crontab -e` in your terminal
-2. Add `0 * * * * /bin/bash <folder path>/auto.sh` to the bottom of the file, changing `<folder path>` to the correct path. This will run *every* 30 minutes.
+1. **Ingest:** edge.ca publishes each day's playlist as a JSON file. A daily GitHub Actions run
+   fetches any days it hasn't seen yet (the station keeps about 9 days) and stores every play in
+   SQLite.
+2. **Rank:** count plays per song over each time window. Ties are shuffled, but stay the same for a week.
+3. **Match:** search Spotify for each song (dropping "ft." credits and "(Remastered)"-style suffixes,
+   and checking that the artist matches). Results, including misses, are cached.
+4. **Sync:** replace each playlist's contents with the top 100 matches.
+
+The database is kept as an asset on the [`data` release](../../releases/tag/data), so the full play
+history is downloadable.
+
+```console
+$ top-radio-to-spotify rank -n 3
+  1.   24 plays  Jack White - That's How I'm Feeling
+  2.   23 plays  Cage The Elephant - Beaches In Tennessee
+  3.   23 plays  Sublime - Until The Sun Explodes
+```
+
+## Quick start
+
+Needs Python 3.12+. With [uv](https://docs.astral.sh/uv/):
+
+```sh
+git clone https://github.com/dpasut/Top-Radio-to-spotify
+cd Top-Radio-to-spotify
+uv sync
+uv run top-radio-to-spotify ingest    # fetch the last ~9 days into data.db
+uv run top-radio-to-spotify rank      # this week's top 25; no Spotify account needed
+```
+
+(Or `pip install .` and drop the `uv run`.)
+
+## Spotify setup
+
+1. Create an app at <https://developer.spotify.com/dashboard>. Under **Redirect URIs** add
+   `http://127.0.0.1:8888/callback`. Spotify requires the app owner to have Premium for apps in
+   development mode.
+2. Copy `.env.example` to `.env`, fill in the client ID and secret, then load it
+   (`set -a; . ./.env; set +a`).
+3. Run `uv run top-radio-to-spotify auth`. A browser opens to log in, and the token is cached in
+   `.spotify-token-cache`.
+4. Run `uv run top-radio-to-spotify update` to ingest and update the playlists.
+   - `sync --dry-run` does the Spotify searches without changing any playlists.
+   - `--year 2018` (repeatable) updates a specific year's playlist.
+
+### Running it daily on GitHub Actions
+
+[`update.yml`](.github/workflows/update.yml) runs every morning. To set it up on a fork:
+
+1. Run `top-radio-to-spotify auth` locally and copy the refresh token it prints.
+2. Add the repository secrets `SPOTIPY_CLIENT_ID`, `SPOTIPY_CLIENT_SECRET` and `SPOTIFY_REFRESH_TOKEN`.
+3. Start the workflow once from the Actions tab. The first run creates the `data` release.
+
+Missing more than about 9 days loses those plays for good, because that's all the station keeps.
+GitHub also pauses scheduled workflows in repos with no activity for 60 days, so re-enable it from
+the Actions tab if that happens.
+
+## Data
+
+`data.db` has three tables:
+- `plays`: station, time, artist, song.
+- `fetched_days`: days already fetched.
+- `track_cache`: Spotify search results.
+
+```sh
+sqlite3 data.db "SELECT artist, song, count(*) FROM plays GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 10"
+```
+
+Plays from the original 2017–2019 version are marked `source = 'legacy'`. Their song counts are
+right, but their times can be off by up to a day, because of a date-parsing bug in that version.
+They include some plays from Indie88 (`station = 'indie'`), whose feed no longer exists. The
+Python 2 code is preserved at the [`legacy-python2`](../../tree/legacy-python2) tag.
+
+## Development
+
+```sh
+uv run pytest          # no network needed; uses a saved copy of the feed
+uv run ruff check . && uv run ruff format --check .
+```
+
+## Limitations
+
+- The edge.ca feed is unofficial and could change or disappear without notice. The station's own
+  archive also has gaps, for example 2026-11-25 to 2026-11-27.
+- Spotify matching is best-effort: a song may match a live or remastered version, or none at all.
+
+## License
+
+[MIT](LICENSE)
