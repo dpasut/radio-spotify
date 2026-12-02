@@ -8,8 +8,13 @@ Spotify playlists of the songs two Toronto radio stations play most, **102.1 the
 
 ## The playlists
 
-<!-- Replace with links once the first scheduled run has created the playlists. -->
-Each station gets the same three playlists ("102.1 The Edge" or "Indie88" in the name):
+Listen on Spotify:
+
+- [Top 100 This Week on 102.1 The Edge](https://open.spotify.com/playlist/3nlYz5crZVhAlwkLprmmDW)
+- [Top 100 This Week on Indie88](https://open.spotify.com/playlist/5HUdfIj7PBjKnJl7MiD4CI)
+
+Each station gets the same three playlists ("102.1 The Edge" or "Indie88" in the name). The year
+and All Time playlists will be linked here once they start:
 
 - **Top 100 This Week on …**: the last 7 days.
 - **Top 100 on … in <year>**: the current calendar year, starting with 2027.
@@ -85,8 +90,9 @@ To change the playlist length, add a repository variable (not a secret) named `P
 
 Missing more than about 9 days loses the Edge's plays for those days for good, because that's all
 the station keeps (Indie88 keeps about 30).
-GitHub also pauses scheduled workflows in repos with no activity for 60 days, so re-enable it from
-the Actions tab if that happens.
+GitHub pauses scheduled workflows in public repos after 60 days without commits. The workflow
+avoids that by re-enabling itself at the end of each run, which resets the timer. If it does get
+paused, re-enable it from the Actions tab.
 
 ## Data
 
