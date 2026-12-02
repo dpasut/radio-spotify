@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from radio_spotify import cli, edge, indie, store
-from radio_spotify.stations import STATIONS
+from radio_spotify.stations import STATIONS, Station
 
 from .test_edge import FIXTURE
 
@@ -12,13 +12,13 @@ EDGE, INDIE = STATIONS["edge"], STATIONS["indie"]
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
-    """Feeds return "no history" unless a test says otherwise."""
-    for feed in (edge, indie):
-        monkeypatch.setattr(feed, "fetch_day", lambda session, day: None)
+    """Every station's feed returns "no history" unless a test says otherwise."""
+    for station in STATIONS.values():
+        monkeypatch.setattr(station.feed, "fetch_day", lambda session, day: None)
 
 
 def test_year_window_is_toronto_local():
-    start, end = cli.year_window(2026)
+    start, end = cli.year_window(2026, EDGE)
     assert datetime.fromtimestamp(start, edge.TORONTO) == datetime(2026, 1, 1, tzinfo=edge.TORONTO)
     assert end - start == 365 * 86400
 
@@ -111,7 +111,7 @@ def test_all_time_excludes_legacy_history(station, start):
     now = datetime(2027, 3, 1, tzinfo=edge.TORONTO)
     window = cli.playlists(now, [], station)[-1][2]
     assert datetime.fromtimestamp(window[0], edge.TORONTO) == datetime(*start, tzinfo=edge.TORONTO)
-    assert window[0] > cli.year_window(2018)[1]
+    assert window[0] > cli.year_window(2018, station)[1]
 
 
 def test_spotify_commands_explain_missing_credentials(monkeypatch, tmp_path, caplog):
@@ -136,11 +136,48 @@ def test_all_time_waits_for_90_days_of_history(station, not_yet, ready):
     assert names(*ready)[-1] == all_time
 
 
-def test_default_years_skip_2026():
-    assert cli.default_years(datetime(2026, 12, 31, 23, tzinfo=edge.TORONTO)) == []
-    assert cli.default_years(datetime(2027, 1, 1, tzinfo=edge.TORONTO)) == [2027]
+@pytest.mark.parametrize("station", [EDGE, INDIE])
+def test_default_years_skip_2026(station):
+    assert cli.default_years(datetime(2026, 12, 31, 23, tzinfo=edge.TORONTO), station) == []
+    assert cli.default_years(datetime(2027, 1, 1, tzinfo=edge.TORONTO), station) == [2027]
     # Toronto's date counts, not UTC's
-    assert cli.default_years(datetime(2027, 1, 1, 3, tzinfo=UTC)) == []
+    assert cli.default_years(datetime(2027, 1, 1, 3, tzinfo=UTC), station) == []
+
+
+VANCOUVER = Station(
+    key="van",
+    name="Vancouver FM",
+    feed=edge,
+    lookback_days=14,
+    retention="about 9 days",
+    feed_start=date(2027, 5, 10),
+    timezone="America/Vancouver",
+)
+
+
+def test_station_timezone_sets_day_and_year_boundaries():
+    start, end = cli.year_window(2028, VANCOUVER)
+    assert datetime.fromtimestamp(start, UTC) == datetime(2028, 1, 1, 8, tzinfo=UTC)  # PST
+    assert VANCOUVER.all_time_start == datetime(2027, 5, 10, 7, tzinfo=UTC).timestamp()  # PDT
+    # 23:00 in Vancouver is already the next day in Toronto
+    late = datetime(2027, 12, 31, 23, tzinfo=VANCOUVER.tz)
+    assert VANCOUVER.local_date(late) == date(2027, 12, 31)
+    assert EDGE.local_date(late) == date(2028, 1, 1)
+
+
+def test_year_playlist_skipped_in_feed_start_year():
+    assert cli.default_years(datetime(2027, 8, 1, tzinfo=UTC), VANCOUVER) == []
+    assert cli.default_years(datetime(2028, 1, 1, 12, tzinfo=UTC), VANCOUVER) == [2028]
+
+
+def test_ingest_uses_station_local_dates(monkeypatch, tmp_path):
+    fetched = []
+    monkeypatch.setattr(edge, "fetch_day", lambda s, day: fetched.append(day))
+    monkeypatch.setitem(cli.STATIONS, "van", VANCOUVER)
+    conn = store.connect(tmp_path / "t.db")
+    # 02:00 UTC on Dec 2 is still Dec 1 in Vancouver, so its "yesterday" is Nov 30
+    cli.ingest_station(conn, None, VANCOUVER, datetime(2027, 12, 2, 2, tzinfo=UTC))
+    assert fetched[0] == date(2027, 11, 30)
 
 
 def test_playlist_names_follow_length():
@@ -162,3 +199,11 @@ def test_length_out_of_range(value):
 def test_length_default_and_custom():
     assert cli.build_parser().parse_args(["sync"]).length == 100
     assert cli.build_parser().parse_args(["update", "--length", "250"]).length == 250
+
+
+def test_playlists_default_years():
+    def names(now):
+        return [p[0] for p in cli.playlists(now, None, EDGE)]
+
+    assert names(datetime(2026, 12, 2, tzinfo=UTC)) == ["Top 100 This Week on 102.1 The Edge"]
+    assert "Top 100 on 102.1 The Edge in 2027" in names(datetime(2027, 6, 1, tzinfo=UTC))

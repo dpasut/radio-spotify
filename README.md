@@ -105,6 +105,13 @@ The history has two parts:
 
 The Python 2 code is preserved at the [`legacy-python2`](../../tree/legacy-python2) tag.
 
+## Adding a station
+
+Any station that publishes its play history by day can be added: a small module that fetches one
+day of plays, plus an entry in `stations.py` with its name and time zone. The playlists, daily
+run and `--station` option follow from that. See [CONTRIBUTING.md](CONTRIBUTING.md) for the steps
+and a template.
+
 ## Development
 
 ```sh

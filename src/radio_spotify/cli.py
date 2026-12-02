@@ -6,10 +6,10 @@ import argparse
 import logging
 import os
 import sys
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from . import store
-from .common import TORONTO, make_session
+from .common import make_session
 from .stations import STATIONS, Station
 
 log = logging.getLogger("radio_spotify")
@@ -17,8 +17,6 @@ log = logging.getLogger("radio_spotify")
 FINAL_AFTER = timedelta(hours=3)  # a day's history is complete soon after midnight
 REPO_URL = "github.com/dpasut/radio-spotify"
 FAR_FUTURE = 2**62
-# The current feeds started in late 2026, so that year's playlist is skipped.
-FIRST_FEED_YEAR = 2026
 # "All Time" waits until a station has this much history; before that it would be almost the
 # same list as "This Week".
 ALL_TIME_MIN_HISTORY = timedelta(days=90)
@@ -32,30 +30,40 @@ def week_window(now: datetime) -> tuple[int, int]:
     return end - 7 * 86400, end
 
 
-def year_window(year: int) -> tuple[int, int]:
-    start = datetime(year, 1, 1, tzinfo=TORONTO)
-    end = datetime(year + 1, 1, 1, tzinfo=TORONTO)
+def year_window(year: int, station: Station) -> tuple[int, int]:
+    start = station.midnight(date(year, 1, 1))
+    end = station.midnight(date(year + 1, 1, 1))
     return int(start.timestamp()), int(end.timestamp())
 
 
-def default_years(now: datetime) -> list[int]:
-    """This year's playlist, except in 2026: the feed only started in late November."""
-    year = now.astimezone(TORONTO).year
-    if year == FIRST_FEED_YEAR:
-        log.info("skipping the %d playlist; it starts with %d", year, year + 1)
+def default_years(now: datetime, station: Station) -> list[int]:
+    """This year's playlist, unless the station's feed started partway through this year."""
+    year = station.local_date(now).year
+    if year == station.feed_start.year:
+        log.info(
+            "skipping %s's %d playlist; its feed started on %s, so it starts with %d",
+            station.name,
+            year,
+            station.feed_start,
+            year + 1,
+        )
         return []
     return [year]
 
 
 def playlists(
-    now: datetime, years: list[int], station: Station, length: int = 100
+    now: datetime, years: list[int] | None, station: Station, length: int = 100
 ) -> list[tuple[str, str, tuple[int, int]]]:
-    """(name, description phrase, window) for every playlist to sync for a station."""
+    """(name, description phrase, window) for every playlist to sync for a station.
+
+    `years` are the year playlists to include; None means this year's (see default_years).
+    """
     name = station.name
+    years = default_years(now, station) if years is None else years
     top = f"Top {length}"
     out = [(f"{top} This Week on {name}", "in the last 7 days", week_window(now))]
     for y in years:
-        out.append((f"{top} on {name} in {y}", f"in {y}", year_window(y)))
+        out.append((f"{top} on {name} in {y}", f"in {y}", year_window(y, station)))
     start = station.all_time_start
     if now.timestamp() >= start + ALL_TIME_MIN_HISTORY.total_seconds():
         since = f"since {station.feed_start:%B %Y}"
@@ -92,7 +100,7 @@ def cmd_ingest(args, conn, now: datetime) -> int:
 
 
 def ingest_station(conn, session, station: Station, now: datetime) -> None:
-    today = now.astimezone(TORONTO).date()
+    today = station.local_date(now)
     done = store.fetched_days(conn, station.key)
     oldest_available: date | None = None
     added = 0
@@ -108,9 +116,7 @@ def ingest_station(conn, session, station: Station, now: datetime) -> None:
         added += n
         if plays:
             oldest_available = day
-            midnight_after = datetime.combine(
-                day + timedelta(days=1), datetime.min.time(), tzinfo=TORONTO
-            )
+            midnight_after = station.midnight(day + timedelta(days=1))
             if now >= midnight_after + FINAL_AFTER:  # empty days get re-checked
                 store.mark_fetched(conn, station.key, day.isoformat(), len(plays))
         log.info("%s %s: %d plays (%d new)", station.key, day, len(plays), n)
@@ -133,7 +139,7 @@ def cmd_rank(args, conn, now: datetime) -> int:
     if args.window == "week":
         window = week_window(now)
     elif args.window == "year":
-        window = year_window(args.year or now.astimezone(TORONTO).year)
+        window = year_window(args.year or station.local_date(now).year, station)
     else:
         window = (station.all_time_start, FAR_FUTURE)
     for i, r in enumerate(store.rank(conn, station.key, *window, limit=args.n), 1):
@@ -160,7 +166,7 @@ def cmd_sync(args, conn, now: datetime) -> int:
     sp = spotify.make_client(auth)
     me = sp.me()["id"]
     cache = store.load_track_cache(conn)
-    years = args.year or default_years(now)
+    years = args.year  # None: each station's default
     synced = 0
     length = args.length
     jobs = [(st, *p) for st in selected(args) for p in playlists(now, years, st, length)]
@@ -172,7 +178,7 @@ def cmd_sync(args, conn, now: datetime) -> int:
         ids = spotify.resolve_tracks(sp, conn, songs, want=length, cache=cache, stats=stats)
         description = (
             f"The most-played songs on {station.name} {phrase}. Updated "
-            f"{now.astimezone(TORONTO):%Y-%m-%d}. {REPO_URL}"
+            f"{station.local_date(now)}. {REPO_URL}"
         )
         log.info(
             "%s%r: %d tracks (checked the top %d songs, %d not on Spotify)",
@@ -313,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
         logging.getLogger("urllib3").setLevel(logging.WARNING)
     conn = store.connect(args.db)
     try:
-        return COMMANDS[args.command](args, conn, datetime.now(TORONTO))
+        return COMMANDS[args.command](args, conn, datetime.now(UTC))
     finally:
         conn.close()
 
