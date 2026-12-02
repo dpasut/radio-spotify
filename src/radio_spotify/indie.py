@@ -11,8 +11,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import date, datetime
-
-import requests
+from typing import Any, Protocol
 
 from .common import TORONTO, Play
 
@@ -51,7 +50,13 @@ def parse_history(payload: dict, day: date) -> list[Play]:
     return plays
 
 
-def fetch_day(session: requests.Session, day: date) -> list[Play] | None:
+class Session(Protocol):
+    """What fetch_day needs from a requests.Session."""
+
+    def get(self, url: str, /, *, params: dict[str, Any], timeout: float) -> Any: ...
+
+
+def fetch_day(session: Session, day: date) -> list[Play] | None:
     """Plays for one Toronto-local day. Empty once the day is older than ~30 days."""
     days_ago = (datetime.now(TORONTO).date() - day).days
     resp = session.get(

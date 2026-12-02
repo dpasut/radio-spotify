@@ -84,5 +84,14 @@ def test_fetch_day_asks_for_days_ago(monkeypatch):
 
     monkeypatch.setattr(indie, "datetime", FakeDatetime)
     session = FakeSession(load())
-    assert len(indie.fetch_day(session, DAY)) == 325
+    plays = indie.fetch_day(session, DAY)
+    assert plays is not None and len(plays) == 325
     assert session.params == {"day": 1, "playerID": "3446", "tz": "America/Toronto"}
+
+
+def test_real_session_fits_the_protocol():
+    # Checked by ty: a real requests.Session must satisfy indie.Session.
+    from radio_spotify.common import make_session
+
+    session: indie.Session = make_session()
+    assert session is not None

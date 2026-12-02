@@ -106,6 +106,7 @@ class FakeSession:
 def test_fetch_day_ok():
     s = FakeSession(FakeResponse(200, FIXTURE.read_text()))
     plays = edge.fetch_day(s, date(2026, 11, 30))
+    assert plays is not None
     assert len(plays) == 289
     assert s.urls[0].endswith("/CFNYFM_pl_2026-11-30.js")
 
@@ -118,3 +119,9 @@ def test_fetch_day_missing(status):
 def test_fetch_day_server_error():
     with pytest.raises(RuntimeError):
         edge.fetch_day(FakeSession(FakeResponse(500)), date(2026, 1, 1))
+
+
+def test_real_session_fits_the_protocol():
+    # Checked by ty: a real requests.Session must satisfy edge.Session.
+    session: edge.Session = edge.make_session()
+    assert session is not None

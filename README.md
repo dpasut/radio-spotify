@@ -117,6 +117,7 @@ and a template.
 ```sh
 uv run pytest          # no network needed; uses saved copies of both feeds
 uv run ruff check . && uv run ruff format --check .
+uv run ty check        # type checking
 ```
 
 ## Limitations

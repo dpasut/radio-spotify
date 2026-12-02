@@ -9,6 +9,7 @@ import sqlite3
 import time
 import unicodedata
 from collections.abc import Iterable
+from typing import Any, Protocol
 
 import spotipy
 from spotipy.cache_handler import CacheFileHandler, MemoryCacheHandler
@@ -22,6 +23,20 @@ SCOPE = "playlist-modify-public playlist-modify-private playlist-read-private"
 DEFAULT_REDIRECT_URI = "http://127.0.0.1:8888/callback"
 MISS_RETRY_SECONDS = 30 * 86400
 DEFAULT_LENGTH = 100
+
+
+class SpotifyClient(Protocol):
+    """The parts of spotipy.Spotify used here, so tests can pass a small fake."""
+
+    def search(self, q: str, /, *, limit: int, type: str) -> Any: ...
+    def current_user_playlists(self, *, limit: int) -> Any: ...
+    def next(self, result: Any, /) -> Any: ...
+    def current_user_playlist_create(
+        self, name: str, /, *, public: bool, description: str
+    ) -> Any: ...
+    def playlist_change_details(self, playlist_id: str, /, *, description: str) -> Any: ...
+    def playlist_replace_items(self, playlist_id: str, items: list[str], /) -> Any: ...
+    def playlist_add_items(self, playlist_id: str, items: list[str], /) -> Any: ...
 
 
 # --- auth -----------------------------------------------------------------
@@ -114,7 +129,7 @@ def _artist_matches(wanted: str, track: dict) -> bool:
     return any(n and (n == w or n in w or w in n) for n in names)
 
 
-def search_track(sp: spotipy.Spotify, artist: str, song: str) -> str | None:
+def search_track(sp: SpotifyClient, artist: str, song: str) -> str | None:
     """Best-effort Spotify track id for a station's (artist, song), or None."""
     a, t = clean_artist(artist).replace('"', ""), clean_title(song).replace('"', "")
     queries = [f'track:"{t}" artist:"{a}"', f"{a} {t}"]
@@ -127,7 +142,7 @@ def search_track(sp: spotipy.Spotify, artist: str, song: str) -> str | None:
 
 
 def resolve_tracks(
-    sp: spotipy.Spotify,
+    sp: SpotifyClient,
     conn: sqlite3.Connection,
     songs: Iterable[tuple[str, str]],
     want: int = DEFAULT_LENGTH,
@@ -166,7 +181,7 @@ def resolve_tracks(
 # --- playlists ------------------------------------------------------------
 
 
-def find_playlist(sp: spotipy.Spotify, name: str, me: str) -> str | None:
+def find_playlist(sp: SpotifyClient, name: str, me: str) -> str | None:
     page = sp.current_user_playlists(limit=50)
     while page:
         for p in page["items"]:
@@ -177,7 +192,7 @@ def find_playlist(sp: spotipy.Spotify, name: str, me: str) -> str | None:
 
 
 def sync_playlist(
-    sp: spotipy.Spotify,
+    sp: SpotifyClient,
     name: str,
     track_ids: list[str],
     description: str,

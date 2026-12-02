@@ -11,8 +11,7 @@ import json
 import logging
 import re
 from datetime import date, datetime
-
-import requests
+from typing import Any, Protocol
 
 from .common import TORONTO, Play, make_session
 
@@ -62,7 +61,13 @@ def parse_day(payload: dict, day: date) -> list[Play]:
     return plays
 
 
-def fetch_day(session: requests.Session, day: date) -> list[Play] | None:
+class Session(Protocol):
+    """What fetch_day needs from a requests.Session."""
+
+    def get(self, url: str, /, *, timeout: float) -> Any: ...
+
+
+def fetch_day(session: Session, day: date) -> list[Play] | None:
     """Plays for one Toronto-local day, or None if the archive no longer has it."""
     url = ARCHIVE_URL.format(callsign=CALLSIGN, day=day.isoformat())
     resp = session.get(url, timeout=20)

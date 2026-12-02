@@ -231,3 +231,11 @@ def test_short_playlists_lower_the_minimum():
     sp = FakeSpotify()
     assert spotify.sync_playlist(sp, "Top", ["t1", "t2", "t3"], "desc", "me", length=3) == "new"
     assert sp.calls[1] == ("replace", "new", ["t1", "t2", "t3"])
+
+
+def test_real_client_fits_the_protocol(monkeypatch):
+    # Checked by ty: a real spotipy.Spotify must satisfy SpotifyClient.
+    monkeypatch.setenv("SPOTIPY_CLIENT_ID", "id")
+    monkeypatch.setenv("SPOTIPY_CLIENT_SECRET", "secret")
+    client: spotify.SpotifyClient = spotify.make_client(spotify.make_auth())
+    assert client is not None

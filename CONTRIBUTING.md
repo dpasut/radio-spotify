@@ -166,6 +166,7 @@ Look for leftover ads or station IDs near the top of the ranking. If you have Sp
 uv sync
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
+uv run ty check
 ```
 
 CI runs the same checks on Python 3.12 and 3.13.
