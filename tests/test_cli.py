@@ -156,9 +156,15 @@ VANCOUVER = Station(
 
 
 def test_station_timezone_sets_day_and_year_boundaries():
+    # Exact offsets depend on the installed tz database (B.C. may stop changing its clocks), so
+    # compare against the zone itself rather than hard-coded UTC times.
     start, end = cli.year_window(2028, VANCOUVER)
-    assert datetime.fromtimestamp(start, UTC) == datetime(2028, 1, 1, 8, tzinfo=UTC)  # PST
-    assert VANCOUVER.all_time_start == datetime(2027, 5, 10, 7, tzinfo=UTC).timestamp()  # PDT
+    assert datetime.fromtimestamp(start, VANCOUVER.tz) == datetime(2028, 1, 1, tzinfo=VANCOUVER.tz)
+    assert datetime.fromtimestamp(end, VANCOUVER.tz) == datetime(2029, 1, 1, tzinfo=VANCOUVER.tz)
+    assert start > cli.year_window(2028, EDGE)[0]  # Vancouver's midnight comes after Toronto's
+    assert datetime.fromtimestamp(VANCOUVER.all_time_start, VANCOUVER.tz) == datetime(
+        2027, 5, 10, tzinfo=VANCOUVER.tz
+    )
     # 23:00 in Vancouver is already the next day in Toronto
     late = datetime(2027, 12, 31, 23, tzinfo=VANCOUVER.tz)
     assert VANCOUVER.local_date(late) == date(2027, 12, 31)
