@@ -34,11 +34,14 @@ The database is kept as an asset on the [`data` release](../../releases/tag/data
 history is downloadable.
 
 ```console
-$ radio-spotify rank -n 3                    # or --station indie
-  1.   24 plays  Jack White - That's How I'm Feeling
-  2.   23 plays  Cage The Elephant - Beaches In Tennessee
-  3.   23 plays  Sublime - Until The Sun Explodes
+$ radio-spotify rank -n 3
+  1.   36 plays  Valley - Vending Machine  (102.1 The Edge 7, Indie88 29)
+  2.   36 plays  Cage The Elephant - Beaches In Tennessee  (102.1 The Edge 25, Indie88 11)
+  3.   35 plays  JJ Wilde - Mess To Make  (102.1 The Edge 19, Indie88 16)
 ```
+
+`rank` adds up plays across all stations by default. `--station edge` or `--station indie` shows
+one station's chart, and `--window year` or `--window all` changes the time range.
 
 ## Quick start
 
@@ -49,7 +52,7 @@ git clone https://github.com/dpasut/radio-spotify
 cd radio-spotify
 uv sync
 uv run radio-spotify ingest    # fetch recent days for both stations into data.db
-uv run radio-spotify rank      # the Edge's top 25 this week; no Spotify account needed
+uv run radio-spotify rank      # this week's top 25 across both stations; no Spotify needed
 ```
 
 (Or `pip install .` and drop the `uv run`.)

@@ -91,12 +91,45 @@ def test_rank_command_prints(capsys, tmp_path):
     store.add_plays(conn, "edge", [edge.Play(1_800_000_000, "A", "x")])
     store.add_plays(conn, "indie", [edge.Play(1_800_000_000, "B", "y")])
     now = datetime(2026, 12, 1, tzinfo=edge.TORONTO)
-    args = cli.build_parser().parse_args(["rank", "--window", "all", "-n", "5"])
-    assert cli.cmd_rank(args, conn, now) == 0
-    assert capsys.readouterr().out.strip().endswith("A - x")
-    args = cli.build_parser().parse_args(["rank", "--station", "indie", "--window", "all"])
-    cli.cmd_rank(args, conn, now)
-    assert capsys.readouterr().out.strip().endswith("B - y")
+
+    def run(*argv):
+        cli.cmd_rank(cli.build_parser().parse_args(["rank", "--window", "all", *argv]), conn, now)
+        return capsys.readouterr().out
+
+    both = run()
+    assert "A - x  (102.1 The Edge 1)" in both and "B - y  (Indie88 1)" in both
+    only_indie = run("--station", "indie")
+    assert "B - y" in only_indie and "A - x" not in only_indie
+    assert "(" not in only_indie  # no per-station split for a single station
+
+
+def test_rank_combines_stations_case_insensitively(capsys, tmp_path):
+    conn = store.connect(tmp_path / "t.db")
+    t = int(datetime(2026, 11, 30, 12, tzinfo=edge.TORONTO).timestamp())
+    store.add_plays(
+        conn,
+        "edge",
+        [
+            edge.Play(t, "Jack White", "That's How I'm Feeling"),
+            edge.Play(t + 1, "Jack White", "That's How I'm Feeling"),
+        ],
+    )
+    store.add_plays(
+        conn,
+        "indie",
+        [
+            edge.Play(t, "JACK WHITE", "THAT'S HOW I'M FEELING"),
+            edge.Play(t, "VALLEY", "VENDING MACHINE"),
+            edge.Play(t + 1, "VALLEY", "VENDING MACHINE"),
+        ],
+    )
+    args = cli.build_parser().parse_args(["rank"])
+    cli.cmd_rank(args, conn, datetime(2026, 12, 1, tzinfo=edge.TORONTO))
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == (
+        "  1.    3 plays  Jack White - That's How I'm Feeling  (102.1 The Edge 2, Indie88 1)"
+    )
+    assert lines[1] == "  2.    2 plays  VALLEY - VENDING MACHINE  (Indie88 2)"
 
 
 def test_ingest_rechecks_empty_days(monkeypatch, tmp_path):
