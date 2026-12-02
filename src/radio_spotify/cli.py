@@ -20,6 +20,8 @@ FAR_FUTURE = 2**62
 # First day from the current feed. "All Time" counts from here: the 2016-2018 history has a
 # 9-year gap after it and would dominate the list for years. It stays in the year playlists.
 ALL_TIME_START = int(datetime(2026, 11, 22, tzinfo=edge.TORONTO).timestamp())
+# Until then "All Time" would be almost the same list as "This Week", so it isn't created.
+ALL_TIME_MIN_HISTORY = timedelta(days=90)
 
 
 # --- time windows -----------------------------------------------------------
@@ -41,13 +43,19 @@ def playlists(now: datetime, years: list[int]) -> list[tuple[str, str, tuple[int
     out = [(f"Top 100 This Week on {STATION_NAME}", "in the last 7 days", week_window(now))]
     for y in years:
         out.append((f"Top 100 on {STATION_NAME} in {y}", f"in {y}", year_window(y)))
-    out.append(
-        (
-            f"Top 100 on {STATION_NAME} of All Time",
-            "since November 2026",
-            (ALL_TIME_START, FAR_FUTURE),
+    if now.timestamp() >= ALL_TIME_START + ALL_TIME_MIN_HISTORY.total_seconds():
+        out.append(
+            (
+                f"Top 100 on {STATION_NAME} of All Time",
+                "since November 2026",
+                (ALL_TIME_START, FAR_FUTURE),
+            )
         )
-    )
+    else:
+        log.info(
+            "skipping the All Time playlist until there are %d days of history",
+            ALL_TIME_MIN_HISTORY.days,
+        )
     return out
 
 

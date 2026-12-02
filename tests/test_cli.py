@@ -12,7 +12,7 @@ def test_year_window_is_toronto_local():
 
 
 def test_playlists_names():
-    now = datetime(2026, 12, 1, 12, tzinfo=edge.TORONTO)
+    now = datetime(2027, 3, 1, 12, tzinfo=edge.TORONTO)
     names = [p[0] for p in cli.playlists(now, [2026, 2018])]
     assert names == [
         "Top 100 This Week on 102.1 The Edge",
@@ -68,7 +68,7 @@ def test_ingest_rechecks_empty_days(monkeypatch, tmp_path):
 
 
 def test_all_time_excludes_legacy_history():
-    now = datetime(2026, 12, 2, tzinfo=edge.TORONTO)
+    now = datetime(2027, 3, 1, tzinfo=edge.TORONTO)
     start, _ = cli.playlists(now, [])[-1][2]
     assert datetime.fromtimestamp(start, edge.TORONTO) == datetime(
         2026, 11, 22, tzinfo=edge.TORONTO
@@ -82,3 +82,18 @@ def test_spotify_commands_explain_missing_credentials(monkeypatch, tmp_path, cap
     for cmd in ("auth", "sync"):
         assert cli.main(["--db", str(tmp_path / "t.db"), cmd]) == 2
     assert ".env.example" in caplog.text
+
+
+def test_all_time_waits_for_90_days_of_history():
+    def names(now):
+        return [p[0] for p in cli.playlists(now, [2026])]
+
+    assert "Top 100 on 102.1 The Edge of All Time" not in names(
+        datetime(2026, 12, 2, tzinfo=edge.TORONTO)
+    )
+    assert "Top 100 on 102.1 The Edge of All Time" not in names(
+        datetime(2027, 2, 19, tzinfo=edge.TORONTO)
+    )
+    assert names(datetime(2027, 2, 21, tzinfo=edge.TORONTO))[-1] == (
+        "Top 100 on 102.1 The Edge of All Time"
+    )
