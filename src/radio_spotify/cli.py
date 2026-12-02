@@ -17,6 +17,9 @@ FINAL_AFTER = timedelta(hours=3)  # the archive is written just after midnight
 STATION_NAME = "102.1 The Edge"
 REPO_URL = "github.com/dpasut/radio-spotify"
 FAR_FUTURE = 2**62
+# First day from the current feed. "All Time" counts from here: the 2016-2018 history has a
+# 9-year gap after it and would dominate the list for years. It stays in the year playlists.
+ALL_TIME_START = int(datetime(2026, 11, 22, tzinfo=edge.TORONTO).timestamp())
 
 
 # --- time windows -----------------------------------------------------------
@@ -39,7 +42,11 @@ def playlists(now: datetime, years: list[int]) -> list[tuple[str, str, tuple[int
     for y in years:
         out.append((f"Top 100 on {STATION_NAME} in {y}", f"in {y}", year_window(y)))
     out.append(
-        (f"Top 100 on {STATION_NAME} of All Time", "across every play recorded", (0, FAR_FUTURE))
+        (
+            f"Top 100 on {STATION_NAME} of All Time",
+            "since November 2026",
+            (ALL_TIME_START, FAR_FUTURE),
+        )
     )
     return out
 
@@ -89,7 +96,7 @@ def cmd_rank(args, conn, now: datetime) -> int:
     elif args.window == "year":
         window = year_window(args.year or now.astimezone(edge.TORONTO).year)
     else:
-        window = (0, FAR_FUTURE)
+        window = (ALL_TIME_START, FAR_FUTURE)
     for i, r in enumerate(store.rank(conn, edge.STATION, *window, limit=args.n), 1):
         print(f"{i:3}. {r.plays:4} plays  {r.artist} - {r.song}")
     return 0

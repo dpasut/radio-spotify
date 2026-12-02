@@ -54,7 +54,7 @@ def test_ingest_backfills_and_only_marks_complete_days(monkeypatch, tmp_path):
 
 def test_rank_command_prints(capsys, tmp_path):
     conn = store.connect(tmp_path / "t.db")
-    store.add_plays(conn, "edge", [edge.Play(1_700_000_000, "A", "x")])
+    store.add_plays(conn, "edge", [edge.Play(1_795_000_000, "A", "x")])
     args = cli.build_parser().parse_args(["rank", "--window", "all", "-n", "5"])
     assert cli.cmd_rank(args, conn, datetime(2026, 12, 1, tzinfo=edge.TORONTO)) == 0
     assert "A - x" in capsys.readouterr().out
@@ -65,3 +65,12 @@ def test_ingest_rechecks_empty_days(monkeypatch, tmp_path):
     conn = store.connect(tmp_path / "t.db")
     cli.cmd_ingest(None, conn, datetime(2026, 12, 1, 9, tzinfo=edge.TORONTO))
     assert store.fetched_days(conn, "edge") == set()
+
+
+def test_all_time_excludes_legacy_history():
+    now = datetime(2026, 12, 2, tzinfo=edge.TORONTO)
+    start, _ = cli.playlists(now, [])[-1][2]
+    assert datetime.fromtimestamp(start, edge.TORONTO) == datetime(
+        2026, 11, 22, tzinfo=edge.TORONTO
+    )
+    assert start > cli.year_window(2018)[1]
