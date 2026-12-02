@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from radio_spotify import cli, edge, store
 
@@ -97,3 +97,10 @@ def test_all_time_waits_for_90_days_of_history():
     assert names(datetime(2027, 2, 21, tzinfo=edge.TORONTO))[-1] == (
         "Top 100 on 102.1 The Edge of All Time"
     )
+
+
+def test_default_years_skip_2026():
+    assert cli.default_years(datetime(2026, 12, 31, 23, tzinfo=edge.TORONTO)) == []
+    assert cli.default_years(datetime(2027, 1, 1, tzinfo=edge.TORONTO)) == [2027]
+    # Toronto's date counts, not UTC's
+    assert cli.default_years(datetime(2027, 1, 1, 3, tzinfo=UTC)) == []

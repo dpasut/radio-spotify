@@ -19,6 +19,7 @@ REPO_URL = "github.com/dpasut/radio-spotify"
 FAR_FUTURE = 2**62
 # First day from the current feed. "All Time" counts from here: the 2016-2018 history has a
 # 9-year gap after it and would dominate the list for years. It stays in the year playlists.
+FIRST_FEED_YEAR = 2026
 ALL_TIME_START = int(datetime(2026, 11, 22, tzinfo=edge.TORONTO).timestamp())
 # Until then "All Time" would be almost the same list as "This Week", so it isn't created.
 ALL_TIME_MIN_HISTORY = timedelta(days=90)
@@ -36,6 +37,15 @@ def year_window(year: int) -> tuple[int, int]:
     start = datetime(year, 1, 1, tzinfo=edge.TORONTO)
     end = datetime(year + 1, 1, 1, tzinfo=edge.TORONTO)
     return int(start.timestamp()), int(end.timestamp())
+
+
+def default_years(now: datetime) -> list[int]:
+    """This year's playlist, except in 2026: the feed only started in late November."""
+    year = now.astimezone(edge.TORONTO).year
+    if year == FIRST_FEED_YEAR:
+        log.info("skipping the %d playlist; it starts with %d", year, year + 1)
+        return []
+    return [year]
 
 
 def playlists(now: datetime, years: list[int]) -> list[tuple[str, str, tuple[int, int]]]:
@@ -129,7 +139,7 @@ def cmd_sync(args, conn, now: datetime) -> int:
     sp = spotify.make_client(auth)
     me = sp.me()["id"]
     cache = store.load_track_cache(conn)
-    years = args.year or [now.astimezone(edge.TORONTO).year]
+    years = args.year or default_years(now)
     synced = 0
     for name, phrase, window in playlists(now, years):
         ranked = store.rank(conn, edge.STATION, *window, now=now.timestamp())

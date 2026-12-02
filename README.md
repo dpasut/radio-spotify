@@ -10,7 +10,7 @@ station's own play history.
 
 <!-- Replace with links once the first scheduled run has created the playlists. -->
 - **Top 100 This Week on 102.1 The Edge**: the last 7 days
-- **Top 100 on 102.1 The Edge in <year>**: the current calendar year
+- **Top 100 on 102.1 The Edge in <year>**: the current calendar year, starting with 2027
 - **Top 100 on 102.1 The Edge of All Time**: every play since November 2026. It starts in late
   February 2027, once there are 90 days of history. The 2016–2018 history is in the year
   playlists and the database.
