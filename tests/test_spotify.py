@@ -101,7 +101,9 @@ def test_resolve_tracks_uses_cache_dedupes_and_caches_misses():
     sp = FakeSpotify({'track:"x" artist:"A"': [track("a-id", "A")]})
     songs = [("Cached", "song"), ("A", "x"), ("A", "x (Live)"), ("Missing", "song")]
     sp.search_results['track:"x" artist:"A"'] = [track("a-id", "A")]
-    ids = spotify.resolve_tracks(sp, conn, songs)
+    stats = {}
+    ids = spotify.resolve_tracks(sp, conn, songs, stats=stats)
+    assert stats == {"checked": 4, "missed": 1}
     # "x (Live)" cleans to "x" and resolves to the same id, so it's deduped
     assert ids == ["cached-id", "a-id"]
     assert store.load_track_cache(conn)[("Missing", "song")][0] is None

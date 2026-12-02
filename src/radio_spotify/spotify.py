@@ -98,14 +98,21 @@ def resolve_tracks(
     songs: Iterable[tuple[str, str]],
     want: int = MAX_TRACKS,
     cache: dict | None = None,
+    stats: dict | None = None,
 ) -> list[str]:
-    """Spotify ids for songs in order, skipping misses, until `want` unique ids are found."""
+    """Spotify ids for songs in order, skipping misses, until `want` unique ids are found.
+
+    If given, `stats` gets "checked" (songs looked at) and "missed" (no match) counts.
+    """
+    stats = {} if stats is None else stats
+    stats.update(checked=0, missed=0)
     cache = store.load_track_cache(conn) if cache is None else cache
     now = time.time()
     ids: list[str] = []
     for artist, song in songs:
         if len(ids) >= want:
             break
+        stats["checked"] += 1
         hit = cache.get((artist, song))
         if hit and (hit[0] or now - hit[1] < MISS_RETRY_SECONDS):
             sid = hit[0]
@@ -115,7 +122,9 @@ def resolve_tracks(
             cache[(artist, song)] = (sid, int(now))
             if sid is None:
                 log.info("no Spotify match for %s - %s", artist, song)
-        if sid and sid not in ids:
+        if sid is None:
+            stats["missed"] += 1
+        elif sid not in ids:
             ids.append(sid)
     return ids
 

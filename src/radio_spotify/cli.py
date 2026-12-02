@@ -133,17 +133,23 @@ def cmd_sync(args, conn, now: datetime) -> int:
     synced = 0
     for name, phrase, window in playlists(now, years):
         ranked = store.rank(conn, edge.STATION, *window, now=now.timestamp())
-        ids = spotify.resolve_tracks(sp, conn, ((r.artist, r.song) for r in ranked), cache=cache)
+        stats: dict = {}
+        ids = spotify.resolve_tracks(
+            sp, conn, ((r.artist, r.song) for r in ranked), cache=cache, stats=stats
+        )
         description = (
             f"The most-played songs on {STATION_NAME} {phrase}. Updated "
             f"{now.astimezone(edge.TORONTO):%Y-%m-%d}. {REPO_URL}"
         )
-        if args.dry_run:
-            log.info(
-                "[dry run] %r: %d ranked songs, %d found on Spotify", name, len(ranked), len(ids)
-            )
-            synced += 1
-        elif spotify.sync_playlist(sp, name, ids, description, me):
+        log.info(
+            "%s%r: %d tracks (checked the top %d songs, %d not on Spotify)",
+            "[dry run] " if args.dry_run else "",
+            name,
+            len(ids),
+            stats["checked"],
+            stats["missed"],
+        )
+        if args.dry_run or spotify.sync_playlist(sp, name, ids, description, me):
             synced += 1
 
     _warn_if_refresh_token_rotated(auth)
