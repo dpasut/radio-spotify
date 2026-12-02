@@ -1,6 +1,6 @@
 [project]
 name = "radio-spotify"
-version = "2.0.0"
+version = "1.0.0"
 description = "Spotify playlists of the most-played songs on Toronto radio (102.1 the Edge, Indie88)"
 readme = "README.md"
 license = "MIT"
