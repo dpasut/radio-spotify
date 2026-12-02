@@ -197,3 +197,23 @@ def test_ci_auth_uses_refresh_token_without_prompting(monkeypatch):
     )
     assert auth.get_access_token(as_dict=False) == "fresh"
     assert seen == ["stored-refresh"]
+
+
+@pytest.mark.parametrize(
+    ("station", "spotify_name"),
+    [
+        ("FLORENCE AND THE MACHINE", "Florence + The Machine"),
+        ("MUMFORD AND SONS", "Mumford & Sons"),
+        ("Mumford & Sons", "Mumford & Sons"),
+        ("LOLO", "LØLØ"),
+        ("SIGUR ROS", "Sigur Rós"),
+        ("BEYONCE", "Beyoncé"),
+    ],
+)
+def test_artist_matches_spelling_variants(station, spotify_name):
+    assert spotify._artist_matches(station, track("t", spotify_name))
+
+
+def test_artist_match_still_rejects_other_artists():
+    assert not spotify._artist_matches("FLORENCE AND THE MACHINE", track("t", "The Machine Gun"))
+    assert not spotify._artist_matches("LOLO", track("t", "Lizzo"))

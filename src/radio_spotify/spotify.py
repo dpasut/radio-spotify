@@ -82,8 +82,29 @@ def clean_title(title: str) -> str:
     return cleaned or title.strip()
 
 
+# Letters that NFKD doesn't decompose to ASCII ("LØLØ" would otherwise become "ll")
+_LETTERS = str.maketrans(
+    {
+        "ø": "o",
+        "Ø": "O",
+        "æ": "ae",
+        "Æ": "AE",
+        "œ": "oe",
+        "Œ": "OE",
+        "ß": "ss",
+        "ł": "l",
+        "Ł": "L",
+        "đ": "d",
+        "Đ": "D",
+        "þ": "th",
+    }
+)
+
+
 def _norm(s: str) -> str:
-    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
+    """'Florence + The Machine' and 'FLORENCE AND THE MACHINE' -> 'florence and the machine'."""
+    s = unicodedata.normalize("NFKD", s.translate(_LETTERS)).encode("ascii", "ignore").decode()
+    s = re.sub(r"\s*[&+]\s*", " and ", s.lower())
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
