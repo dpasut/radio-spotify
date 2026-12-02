@@ -3,8 +3,8 @@
 [![CI](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml/badge.svg)](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml)
 [![Update playlists](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml/badge.svg?event=schedule)](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml)
 
-Spotify playlists of the songs Toronto radio stations play most, **102.1 the Edge**, **Indie88**
-and **Q107**, rebuilt every day from each station's own play history.
+Spotify playlists of the songs Toronto-area radio stations play most, **102.1 the Edge**,
+**Indie88**, **Q107** and **Rock 95**, rebuilt every day from each station's own play history.
 
 ## The playlists
 
@@ -13,15 +13,15 @@ Listen on Spotify:
 - [Top 100 This Week on 102.1 The Edge](https://open.spotify.com/playlist/3nlYz5crZVhAlwkLprmmDW)
 - [Top 100 This Week on Indie88](https://open.spotify.com/playlist/5HUdfIj7PBjKnJl7MiD4CI)
 
-Each station gets the same three playlists ("102.1 The Edge", "Indie88" or "Q107" in the name).
-Q107's, and the year and All Time playlists, will be linked here once they start:
+Each station gets the same three playlists, with the station's name in the title. Q107's and
+Rock 95's, and the year and All Time playlists, will be linked here once they start:
 
 - **Top 100 This Week on …**: the last 7 days.
 - **Top 100 on … in \<year\>**: the calendar year so far, updated daily. Each January the
   previous year's playlist gets its final update too. The first is 2026 (from November), finished
   in January 2027.
 - **Top 100 on … of All Time**: every play since the current feeds started (in 2026: November 2
-  for Indie88, November 22 for the Edge, November 24 for Q107). It appears once a station has 90
+  for Indie88, November 22 for the Edge, November 24 for Q107; December 4 for Rock 95). It appears once a station has 90
   days of history, in early 2027. The 2013–2018 history is in the year playlists and the database.
 
 ## How it works
@@ -32,6 +32,9 @@ Q107's, and the year and All Time playlists, will be linked here once they start
      keep about 9 days.
    - indie88.com's "Recently Played" page has an API with about 30 days. Ads and station IDs that
      show up in it are filtered out.
+   - Rock 95's player feed only holds its last 50 songs (about 5 hours), so a second workflow,
+     [`poll.yml`](.github/workflows/poll.yml), reads it every 2 hours into a buffer file on the
+     `data` release, and the daily run takes whole days from there.
 2. **Rank:** count plays per song over each time window. Ties are shuffled, but stay the same for a week.
 3. **Match:** search Spotify for each song, and check that the artist matches. Before searching,
    "ft." credits and "(Remastered)"-style suffixes are dropped, along with the cut-off last word
@@ -83,18 +86,22 @@ uv run radio-spotify rank      # this week's top 25 across all stations; no Spot
 
 ### Running it daily on GitHub Actions
 
-[`update.yml`](.github/workflows/update.yml) runs every morning. To set it up on a fork:
+[`update.yml`](.github/workflows/update.yml) runs every morning, and
+[`poll.yml`](.github/workflows/poll.yml) collects Rock 95's songs every 2 hours. To set them up on
+a fork:
 
 1. Run `radio-spotify auth` locally and copy the refresh token it prints.
 2. Add the repository secrets `SPOTIPY_CLIENT_ID`, `SPOTIPY_CLIENT_SECRET` and `SPOTIFY_REFRESH_TOKEN`.
-3. Start the workflow once from the Actions tab. The first run creates the `data` release.
+3. Start "Update playlists" once from the Actions tab. The first run creates the `data` release.
+   "Poll Rock 95" then starts on its own schedule.
 
 To change the playlist length, add a repository variable (not a secret) named `PLAYLIST_LENGTH`.
 
 Missing more than about 9 days loses the Edge's and Q107's plays for those days for good, because
-that's all those stations keep (Indie88 keeps about 30).
-GitHub pauses scheduled workflows in public repos after 60 days without commits. The workflow
-avoids that by re-enabling itself at the end of each run, which resets the timer. If it does get
+that's all those stations keep (Indie88 keeps about 30). For Rock 95, missing polls for more than
+about 5 hours loses the songs in between; the poll log warns when that happens.
+GitHub pauses scheduled workflows in public repos after 60 days without commits. Both workflows
+avoid that by re-enabling themselves at the end of each run, which resets the timer. If it does get
 paused, re-enable it from the Actions tab.
 
 ## Data

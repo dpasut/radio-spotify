@@ -1,4 +1,4 @@
-"""Command line interface: radio-spotify {ingest,rank,sync,update,auth,import-legacy}."""
+"""Command line interface: radio-spotify {ingest,poll,rank,sync,update,auth,import-legacy}."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import os
 import sys
 from datetime import UTC, date, datetime, timedelta
 
-from . import store
+from . import buffer, store
 from .common import make_session
 from .stations import STATIONS, Station
 
@@ -157,6 +157,34 @@ def rank_window(args, station: Station, now: datetime) -> tuple[int, int]:
     return (station.all_time_start, FAR_FUTURE)
 
 
+def cmd_poll(args, conn, now: datetime) -> int:
+    """Add stations' recent songs to their buffers (for feeds that only show the last few hours)."""
+    session = make_session()
+    stations = [st for st in selected(args) if st.polled]
+    failed = []
+    for station in stations:
+        path = buffer.path_for(station.key)
+        try:
+            before = buffer.load(path) or []
+            recent = station.feed.fetch_recent(session)
+            if before and recent:
+                newest_buffered = max(p.played_at for p in before)
+                oldest_seen = min(p.played_at for p in recent)
+                if oldest_seen > newest_buffered:
+                    log.warning(
+                        "%s: polls were missed; plays between %s and %s are lost",
+                        station.name,
+                        datetime.fromtimestamp(newest_buffered, station.tz),
+                        datetime.fromtimestamp(oldest_seen, station.tz),
+                    )
+            added, total = buffer.merge(path, recent, now=now.timestamp())
+            log.info("%s: %d new plays (%d in the buffer)", station.name, added, total)
+        except Exception:
+            log.exception("poll failed for %s", station.name)
+            failed.append(station.name)
+    return 1 if failed else 0
+
+
 def cmd_rank(args, conn, now: datetime) -> int:
     """Most-played songs across the selected stations (default: all), with a per-station split."""
     stations = selected(args)
@@ -296,6 +324,11 @@ def build_parser() -> argparse.ArgumentParser:
         )
 
     add_station_filter(sub.add_parser("ingest", help="fetch recent days of play history"))
+    add_station_filter(
+        sub.add_parser(
+            "poll", help="add recent songs to the buffer, for stations that only show a few hours"
+        )
+    )
 
     r = sub.add_parser("rank", help="print the most-played songs (no Spotify needed)")
     add_station_filter(r)
@@ -331,6 +364,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 COMMANDS = {
     "ingest": cmd_ingest,
+    "poll": cmd_poll,
     "rank": cmd_rank,
     "sync": cmd_sync,
     "update": cmd_update,
@@ -346,7 +380,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     if not args.verbose:
         logging.getLogger("urllib3").setLevel(logging.WARNING)
-    conn = store.connect(args.db)
+    # poll only writes buffers, so it doesn't open (or create) the database
+    conn = store.connect(":memory:" if args.command == "poll" else args.db)
     try:
         return COMMANDS[args.command](args, conn, datetime.now(UTC))
     finally:

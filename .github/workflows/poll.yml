@@ -1,0 +1,54 @@
+name: Poll Rock 95
+
+# Rock 95's feed only holds its last ~5 hours of songs, so collect them every 2 hours into a
+# buffer (rock95.jsonl on the "data" release). The daily update reads whole days from it.
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: poll-buffers
+  cancel-in-progress: false
+
+permissions:
+  contents: write # read/write the buffer on the "data" release
+  actions: write # keepalive: re-enable this workflow (see the last step)
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RADIO_BUFFER_DIR: buffers
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen --no-dev
+
+      - name: Download buffer
+        run: |
+          mkdir -p buffers
+          # If listing the assets fails, stop here rather than start an empty buffer that
+          # would then replace the real one.
+          assets=$(gh release view data --json assets --jq '.assets[].name')
+          if echo "$assets" | grep -qx rock95.jsonl; then
+            gh release download data --pattern rock95.jsonl --dir buffers
+          else
+            echo "::notice::No Rock 95 buffer yet; starting a new one"
+          fi
+
+      - name: Poll
+        run: uv run --no-sync radio-spotify poll
+
+      - name: Upload buffer
+        run: gh release upload data buffers/rock95.jsonl --clobber
+
+      # GitHub disables scheduled workflows in public repos after 60 days without commits.
+      # Re-enabling the workflow through the API resets that timer.
+      - name: Keep the schedule alive
+        if: always()
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/poll.yml/enable"

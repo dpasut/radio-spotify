@@ -39,6 +39,9 @@ Before writing any code, check:
   already drops a cut-off last word at that length; other limits need a change in
   `spotify.TRUNCATED_AT`.
 
+**If the source only shows recent songs** (a "last 50 songs" list, like Rock 95's), you can still
+add it as long as each entry has a time: see "Stations that only show recent songs" below.
+
 Feeds like these are unofficial. Fetch at most a few requests a day, and identify yourself with
 the shared `User-Agent` from `common.make_session()`.
 
@@ -163,6 +166,21 @@ uv run radio-spotify --db /tmp/test.db rank --station example -n 20
 
 Look for leftover ads or station IDs near the top of the ranking. If you have Spotify set up,
 `sync --dry-run --station example` shows how many songs match.
+
+## Stations that only show recent songs
+
+Rock 95's feed (`rock95.py`) only holds its last 50 songs, about 5 hours. Stations like that
+are polled instead:
+
+- The feed module has `fetch_recent(session) -> list[Play]`, which returns whatever the feed
+  shows now, and a `fetch_day` that reads one day from the station's buffer with `buffer.load`.
+- Its `Station` entry sets `polled=True`.
+- `radio-spotify poll` (run every 2 hours by `.github/workflows/poll.yml`) adds new songs to
+  `buffers/<key>.jsonl`, kept for 14 days. The poll workflow keeps that file as `<key>.jsonl`
+  on the `data` release, and the daily update downloads it before ingesting. Both workflows
+  only handle `rock95.jsonl` so far, so add your station's file to them.
+- The poll interval has to be comfortably shorter than what the feed holds, so a delayed or
+  skipped scheduled run doesn't lose songs.
 
 ## Development
 

@@ -21,6 +21,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       RADIO_DB_PATH: data.db
+      RADIO_BUFFER_DIR: buffers
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.1
@@ -34,6 +35,11 @@ jobs:
           if gh release view data > /dev/null 2>&1; then
             gh release download data --pattern data.db
             echo "HAD_RELEASE=1" >> "$GITHUB_ENV"
+            # Plays collected every 2 hours by poll.yml, for feeds that only show recent songs
+            assets=$(gh release view data --json assets --jq '.assets[].name')
+            if echo "$assets" | grep -qx rock95.jsonl; then
+              gh release download data --pattern rock95.jsonl --dir buffers
+            fi
           else
             echo "::notice::No 'data' release yet; starting a new database"
             echo "HAD_RELEASE=0" >> "$GITHUB_ENV"
@@ -68,7 +74,7 @@ jobs:
           else
             # Fails (rather than overwriting) if the release exists but couldn't be read earlier.
             gh release create data data.db --prerelease --title "Play history database" \
-              --notes "SQLite database of Toronto radio plays (102.1 the Edge, Indie88, Q107), updated daily by the Update playlists workflow."
+              --notes "SQLite database of Toronto radio plays (102.1 the Edge, Indie88, Q107, Rock 95), updated daily by the Update playlists workflow."
           fi
 
       # GitHub disables scheduled workflows in public repos after 60 days without commits.
