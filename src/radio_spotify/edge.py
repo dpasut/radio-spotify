@@ -1,77 +1,17 @@
-"""Fetch and parse 102.1 the Edge's daily play history.
+"""102.1 the Edge (CFNY-FM, Toronto).
 
-edge.ca publishes one JSONP file per day on S3, for roughly the last nine days:
-    plCallback({"songs": [{"artist": ..., "song": ..., "date": "11:57PM", ...}, ...]})
-Entries are newest first and the clock time is Toronto local time.
+Its play history comes from the shared Corus feed; see corus.py.
 """
 
 from __future__ import annotations
 
-import json
-import logging
-import re
-from datetime import date, datetime
-from typing import Any, Protocol
+from datetime import date
 
-from .common import TORONTO, Play, make_session
+from . import corus
+from .common import Play
 
-__all__ = ["TORONTO", "Play", "fetch_day", "make_session", "parse_day", "parse_jsonp"]
-
-log = logging.getLogger(__name__)
-
-STATION = "edge"
 CALLSIGN = "CFNYFM"
-ARCHIVE_URL = (
-    "https://globalnewselection.s3.amazonaws.com/fm-playlist/results/{callsign}_pl_{day}.js"
-)
-
-_JSONP = re.compile(r"^\s*[\w$.]+\((.*)\)\s*;?\s*$", re.S)
-_CLOCK = re.compile(r"^(\d{1,2}):(\d{2})\s*([AP]M)$")
 
 
-def parse_jsonp(text: str) -> dict:
-    m = _JSONP.match(text)
-    if not m:
-        raise ValueError("unexpected playlist payload (not JSONP)")
-    return json.loads(m.group(1))
-
-
-def parse_clock(label: str) -> tuple[int, int] | None:
-    """'06:06PM' -> (18, 6). The feed writes midnight as '00:15AM' and noon as '12:01PM'."""
-    m = _CLOCK.match(label.strip().upper())
-    if not m:
-        return None
-    hour, minute = int(m[1]), int(m[2])
-    if hour > 12 or minute > 59:
-        return None
-    return hour % 12 + (12 if m[3] == "PM" else 0), minute
-
-
-def parse_day(payload: dict, day: date) -> list[Play]:
-    plays = []
-    for entry in payload.get("songs", []):
-        hm = parse_clock(entry.get("date", ""))
-        artist = (entry.get("artist") or "").strip()
-        song = (entry.get("song") or "").strip()
-        if hm is None or not artist or not song:
-            log.warning("skipping malformed entry on %s: %r", day, entry)
-            continue
-        ts = datetime(day.year, day.month, day.day, *hm, tzinfo=TORONTO)
-        plays.append(Play(int(ts.timestamp()), artist, song))
-    return plays
-
-
-class Session(Protocol):
-    """What fetch_day needs from a requests.Session."""
-
-    def get(self, url: str, /, *, timeout: float) -> Any: ...
-
-
-def fetch_day(session: Session, day: date) -> list[Play] | None:
-    """Plays for one Toronto-local day, or None if the archive no longer has it."""
-    url = ARCHIVE_URL.format(callsign=CALLSIGN, day=day.isoformat())
-    resp = session.get(url, timeout=20)
-    if resp.status_code in (403, 404):  # S3 answers 403 for missing keys
-        return None
-    resp.raise_for_status()
-    return parse_day(parse_jsonp(resp.text), day)
+def fetch_day(session: corus.Session, day: date) -> list[Play] | None:
+    return corus.fetch_day(session, day, CALLSIGN)

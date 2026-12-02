@@ -2,10 +2,10 @@ import json
 import sqlite3
 from datetime import date
 
-from radio_spotify import edge, store
-from radio_spotify.edge import Play
+from radio_spotify import corus, store
+from radio_spotify.common import Play
 
-from .test_edge import load_fixture
+from .test_corus import load_fixture
 
 
 def fresh():
@@ -14,7 +14,7 @@ def fresh():
 
 def test_ingest_fixture_is_idempotent():
     conn = fresh()
-    plays = edge.parse_day(load_fixture(), date(2026, 11, 30))
+    plays = corus.parse_day(load_fixture(), date(2026, 11, 30))
     assert store.add_plays(conn, "edge", plays) == 289
     assert store.add_plays(conn, "edge", plays) == 0
     assert store.play_count(conn) == 289

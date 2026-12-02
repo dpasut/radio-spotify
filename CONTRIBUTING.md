@@ -14,12 +14,16 @@ names, and the daily GitHub Actions run.
 
 Most stations show a "recently played" or "playlist" page. Open it with your browser's developer
 tools on the **Network** tab and look for the request that returns the song list, usually JSON or
-JSONP. The two existing stations are examples:
+JSONP. The existing stations are examples:
 
 | Station | Source | History kept |
 |---|---|---|
-| 102.1 the Edge | one JSONP file per day on S3: `CFNYFM_pl_YYYY-MM-DD.js` | about 9 days |
+| 102.1 the Edge, Q107 | one JSONP file per day on S3: `CFNYFM_pl_YYYY-MM-DD.js` | about 9 days |
 | Indie88 | `indie88.com/api/v1/music/broadcastHistory?day=N` (N = days ago) | about 30 days |
+
+**Corus stations** (102.1 the Edge, Q107 and others) all share one feed. Find the station's call
+sign on its music page, in URLs like `.../fm-playlist/results/CILQFM_pl.js`, then copy `q107.py`
+with that call sign and skip to step 3.
 
 Before writing any code, check:
 - **Can you ask for a specific day?** A "last 20 songs" widget only works if something polls it

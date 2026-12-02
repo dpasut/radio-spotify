@@ -3,8 +3,8 @@
 [![CI](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml/badge.svg)](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml)
 [![Update playlists](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml/badge.svg?event=schedule)](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml)
 
-Spotify playlists of the songs two Toronto radio stations play most, **102.1 the Edge** and
-**Indie88**, rebuilt every day from each station's own play history.
+Spotify playlists of the songs Toronto radio stations play most, **102.1 the Edge**, **Indie88**
+and **Q107**, rebuilt every day from each station's own play history.
 
 ## The playlists
 
@@ -13,22 +13,23 @@ Listen on Spotify:
 - [Top 100 This Week on 102.1 The Edge](https://open.spotify.com/playlist/3nlYz5crZVhAlwkLprmmDW)
 - [Top 100 This Week on Indie88](https://open.spotify.com/playlist/5HUdfIj7PBjKnJl7MiD4CI)
 
-Each station gets the same three playlists ("102.1 The Edge" or "Indie88" in the name). The year
-and All Time playlists will be linked here once they start:
+Each station gets the same three playlists ("102.1 The Edge", "Indie88" or "Q107" in the name).
+Q107's, and the year and All Time playlists, will be linked here once they start:
 
 - **Top 100 This Week on …**: the last 7 days.
 - **Top 100 on … in <year>**: the calendar year so far, updated daily. Each January the
   previous year's playlist gets its final update too. The first is 2026 (from November), finished
   in January 2027.
-- **Top 100 on … of All Time**: every play since the current feeds started (November 22, 2026
-  for the Edge, November 2 for Indie88). It appears once a station has 90 days of history, in
-  early 2027. The 2013–2018 history is in the year playlists and the database.
+- **Top 100 on … of All Time**: every play since the current feeds started (in 2026: November 2
+  for Indie88, November 22 for the Edge, November 24 for Q107). It appears once a station has 90
+  days of history, in early 2027. The 2013–2018 history is in the year playlists and the database.
 
 ## How it works
 
 1. **Ingest:** a daily GitHub Actions run fetches any days it hasn't seen yet and stores every
    play in SQLite.
-   - edge.ca publishes each day's playlist as a JSON file, and keeps about 9 days.
+   - edge.ca and q107.com (both Corus stations) publish each day's playlist as a JSON file, and
+     keep about 9 days.
    - indie88.com's "Recently Played" page has an API with about 30 days. Ads and station IDs that
      show up in it are filtered out.
 2. **Rank:** count plays per song over each time window. Ties are shuffled, but stay the same for a week.
@@ -58,8 +59,8 @@ Needs Python 3.12+. With [uv](https://docs.astral.sh/uv/):
 git clone https://github.com/dpasut/radio-spotify
 cd radio-spotify
 uv sync
-uv run radio-spotify ingest    # fetch recent days for both stations into data.db
-uv run radio-spotify rank      # this week's top 25 across both stations; no Spotify needed
+uv run radio-spotify ingest    # fetch recent days for every station into data.db
+uv run radio-spotify rank      # this week's top 25 across all stations; no Spotify needed
 ```
 
 (Or `pip install .` and drop the `uv run`.)
@@ -90,8 +91,8 @@ uv run radio-spotify rank      # this week's top 25 across both stations; no Spo
 
 To change the playlist length, add a repository variable (not a secret) named `PLAYLIST_LENGTH`.
 
-Missing more than about 9 days loses the Edge's plays for those days for good, because that's all
-the station keeps (Indie88 keeps about 30).
+Missing more than about 9 days loses the Edge's and Q107's plays for those days for good, because
+that's all those stations keep (Indie88 keeps about 30).
 GitHub pauses scheduled workflows in public repos after 60 days without commits. The workflow
 avoids that by re-enabling itself at the end of each run, which resets the timer. If it does get
 paused, re-enable it from the Actions tab.
@@ -126,14 +127,14 @@ and a template.
 ## Development
 
 ```sh
-uv run pytest          # no network needed; uses saved copies of both feeds
+uv run pytest          # no network needed; uses saved copies of the feeds
 uv run ruff check . && uv run ruff format --check .
 uv run ty check        # type checking
 ```
 
 ## Limitations
 
-- Both feeds are unofficial and could change or disappear without notice. The Edge's own
+- The feeds are unofficial and could change or disappear without notice. The Edge's own
   archive also has gaps, for example 2026-11-25 to 2026-11-27.
 - Spotify matching is best-effort: a song may match a live or remastered version, or none at all.
 

@@ -3,20 +3,21 @@ from pathlib import Path
 
 import pytest
 
-from radio_spotify import edge
+from radio_spotify import corus, edge, q107
+from radio_spotify.common import TORONTO, make_session
 
 FIXTURE = Path(__file__).parent / "fixtures" / "CFNYFM_pl_2026-11-30.js"
 
 
 def load_fixture() -> dict:
-    return edge.parse_jsonp(FIXTURE.read_text())
+    return corus.parse_jsonp(FIXTURE.read_text())
 
 
 def test_parse_jsonp_variants():
-    assert edge.parse_jsonp('plCallback({"songs": []})') == {"songs": []}
-    assert edge.parse_jsonp('plCallback({"songs": []});\n') == {"songs": []}
+    assert corus.parse_jsonp('plCallback({"songs": []})') == {"songs": []}
+    assert corus.parse_jsonp('plCallback({"songs": []});\n') == {"songs": []}
     with pytest.raises(ValueError):
-        edge.parse_jsonp("<html>Access Denied</html>")
+        corus.parse_jsonp("<html>Access Denied</html>")
 
 
 @pytest.mark.parametrize(
@@ -37,16 +38,16 @@ def test_parse_jsonp_variants():
     ],
 )
 def test_parse_clock(label, expected):
-    assert edge.parse_clock(label) == expected
+    assert corus.parse_clock(label) == expected
 
 
 def test_parse_day_fixture():
     day = date(2026, 11, 30)
-    plays = edge.parse_day(load_fixture(), day)
+    plays = corus.parse_day(load_fixture(), day)
     assert len(plays) == 289
 
-    start = datetime(2026, 11, 30, tzinfo=edge.TORONTO).timestamp()
-    end = datetime(2026, 12, 1, tzinfo=edge.TORONTO).timestamp()
+    start = datetime(2026, 11, 30, tzinfo=TORONTO).timestamp()
+    end = datetime(2026, 12, 1, tzinfo=TORONTO).timestamp()
     assert all(start <= p.played_at < end for p in plays)
 
     # Newest first: 11:57PM Toronto (EST, UTC-5) is 04:57 UTC the next day.
@@ -67,7 +68,7 @@ def test_parse_day_skips_malformed(caplog):
             {"artist": "A", "song": "B"},
         ]
     }
-    plays = edge.parse_day(payload, date(2026, 11, 30))
+    plays = corus.parse_day(payload, date(2026, 11, 30))
     assert len(plays) == 1
     assert "skipping malformed" in caplog.text
 
@@ -80,9 +81,9 @@ def test_parse_day_dst_transitions(day):
             for t in ("03:00AM", "02:30AM", "01:30AM", "00:30AM")
         ]
     }
-    plays = edge.parse_day(payload, day)
+    plays = corus.parse_day(payload, day)
     assert len(plays) == 4
-    assert all(datetime.fromtimestamp(p.played_at, edge.TORONTO).date() == day for p in plays)
+    assert all(datetime.fromtimestamp(p.played_at, TORONTO).date() == day for p in plays)
 
 
 class FakeResponse:
@@ -113,15 +114,22 @@ def test_fetch_day_ok():
 
 @pytest.mark.parametrize("status", [403, 404])
 def test_fetch_day_missing(status):
-    assert edge.fetch_day(FakeSession(FakeResponse(status)), date(2026, 1, 1)) is None
+    assert corus.fetch_day(FakeSession(FakeResponse(status)), date(2026, 1, 1), "CFNYFM") is None
 
 
 def test_fetch_day_server_error():
     with pytest.raises(RuntimeError):
-        edge.fetch_day(FakeSession(FakeResponse(500)), date(2026, 1, 1))
+        corus.fetch_day(FakeSession(FakeResponse(500)), date(2026, 1, 1), "CFNYFM")
+
+
+@pytest.mark.parametrize(("station", "callsign"), [(edge, "CFNYFM"), (q107, "CILQFM")])
+def test_station_modules_use_their_call_sign(station, callsign):
+    s = FakeSession(FakeResponse(200, FIXTURE.read_text()))
+    station.fetch_day(s, date(2026, 11, 30))
+    assert s.urls[0].endswith(f"/{callsign}_pl_2026-11-30.js")
 
 
 def test_real_session_fits_the_protocol():
-    # Checked by ty: a real requests.Session must satisfy edge.Session.
-    session: edge.Session = edge.make_session()
+    # Checked by ty: a real requests.Session must satisfy corus.Session.
+    session: corus.Session = make_session()
     assert session is not None
