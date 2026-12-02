@@ -53,7 +53,7 @@ jobs:
           PLAYLIST_LENGTH: ${{ vars.PLAYLIST_LENGTH || '100' }}
         run: uv run --no-sync radio-spotify sync --length "$PLAYLIST_LENGTH"
 
-      # Save new plays even if a feed or the Spotify step failed: the Edge only keeps ~9 days.
+      # Save new plays even if a feed or the Spotify step failed: some feeds only keep ~9 days.
       - name: Upload database
         if: always() && steps.download.outcome == 'success'
         run: |
@@ -68,7 +68,7 @@ jobs:
           else
             # Fails (rather than overwriting) if the release exists but couldn't be read earlier.
             gh release create data data.db --prerelease --title "Play history database" \
-              --notes "SQLite database of 102.1 the Edge and Indie88 plays, updated daily by the Update playlists workflow."
+              --notes "SQLite database of Toronto radio plays (102.1 the Edge, Indie88, Q107), updated daily by the Update playlists workflow."
           fi
 
       # GitHub disables scheduled workflows in public repos after 60 days without commits.

@@ -7,7 +7,7 @@ from datetime import date, datetime
 from types import ModuleType
 from zoneinfo import ZoneInfo
 
-from . import edge, indie
+from . import edge, indie, q107
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,14 @@ STATIONS = {
             lookback_days=35,
             retention="about 30 days",
             feed_start=date(2026, 11, 2),
+        ),
+        Station(
+            key="q107",
+            name="Q107",
+            feed=q107,
+            lookback_days=14,
+            retention="about 9 days",
+            feed_start=date(2026, 11, 24),
         ),
     ]
 }
