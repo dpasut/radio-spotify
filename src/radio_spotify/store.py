@@ -101,7 +101,7 @@ def rank(
     station: str,
     start: int,
     end: int,
-    limit: int = 300,
+    limit: int | None = 300,
     now: float | None = None,
 ) -> list[Ranked]:
     """Most-played songs with start <= played_at < end."""
@@ -116,6 +116,45 @@ def rank(
     ).fetchall()
     rows.sort(key=lambda r: (-r[2], _tiebreak(r[0], r[1], now)))
     return [Ranked(*r) for r in rows[:limit]]
+
+
+@dataclass(frozen=True)
+class Combined:
+    artist: str
+    song: str
+    plays: int
+    by_station: dict[str, int]
+
+
+def _display_name(spellings: list[str]) -> str:
+    """Prefer a mixed-case spelling ("Jack White") over an all-caps one ("JACK WHITE")."""
+    return next((s for s in spellings if not s.isupper()), spellings[0])
+
+
+def combine(
+    per_station: dict[str, list[Ranked]], now: float | None = None, limit: int | None = None
+) -> list[Combined]:
+    """Add up each song's plays across stations, matching names case-insensitively."""
+    now = time.time() if now is None else now
+    groups: dict[tuple[str, str], list[tuple[str, Ranked]]] = {}
+    for station, ranked in per_station.items():
+        for r in ranked:
+            groups.setdefault((r.artist.casefold(), r.song.casefold()), []).append((station, r))
+    out = []
+    for entries in groups.values():
+        by_station: dict[str, int] = {}
+        for station, r in entries:
+            by_station[station] = by_station.get(station, 0) + r.plays
+        out.append(
+            Combined(
+                _display_name([r.artist for _, r in entries]),
+                _display_name([r.song for _, r in entries]),
+                sum(by_station.values()),
+                by_station,
+            )
+        )
+    out.sort(key=lambda c: (-c.plays, _tiebreak(c.artist.casefold(), c.song.casefold(), now)))
+    return out[:limit] if limit is not None else out
 
 
 # --- Spotify search cache -------------------------------------------------

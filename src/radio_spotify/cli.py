@@ -134,16 +134,30 @@ def ingest_station(conn, session, station: Station, now: datetime) -> None:
     log.info("%s: %d new plays", station.name, added)
 
 
-def cmd_rank(args, conn, now: datetime) -> int:
-    station = STATIONS[args.station]
+def rank_window(args, station: Station, now: datetime) -> tuple[int, int]:
     if args.window == "week":
-        window = week_window(now)
-    elif args.window == "year":
-        window = year_window(args.year or station.local_date(now).year, station)
-    else:
-        window = (station.all_time_start, FAR_FUTURE)
-    for i, r in enumerate(store.rank(conn, station.key, *window, limit=args.n), 1):
-        print(f"{i:3}. {r.plays:4} plays  {r.artist} - {r.song}")
+        return week_window(now)
+    if args.window == "year":
+        return year_window(args.year or station.local_date(now).year, station)
+    return (station.all_time_start, FAR_FUTURE)
+
+
+def cmd_rank(args, conn, now: datetime) -> int:
+    """Most-played songs across the selected stations (default: all), with a per-station split."""
+    stations = selected(args)
+    per_station = {
+        st.key: store.rank(
+            conn, st.key, *rank_window(args, st, now), limit=None, now=now.timestamp()
+        )
+        for st in stations
+    }
+    songs = store.combine(per_station, now=now.timestamp(), limit=args.n)
+    for i, c in enumerate(songs, 1):
+        split = ""
+        if len(stations) > 1:
+            parts = [f"{STATIONS[k].name} {n}" for k, n in sorted(c.by_station.items())]
+            split = f"  ({', '.join(parts)})"
+        print(f"{i:3}. {c.plays:4} plays  {c.artist} - {c.song}{split}")
     return 0
 
 
@@ -269,7 +283,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_station_filter(sub.add_parser("ingest", help="fetch recent days of play history"))
 
     r = sub.add_parser("rank", help="print the most-played songs (no Spotify needed)")
-    r.add_argument("--station", choices=list(STATIONS), default="edge")
+    add_station_filter(r)
     r.add_argument("--window", choices=["week", "year", "all"], default="week")
     r.add_argument("--year", type=int, help="year for --window year (default: this year)")
     r.add_argument("-n", type=int, default=25, help="how many songs to show")
