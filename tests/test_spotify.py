@@ -13,6 +13,11 @@ from radio_spotify import spotify, store
         ("Artist featuring Someone", "Artist"),
         ("The Beaches", "The Beaches"),
         ("Florence + The Machine", "Florence + The Machine"),
+        ("JUSTICE ft.TAME IMPALA, SZA, K", "JUSTICE"),
+        ("NOAH KAHAN w/ POST MALONE", "NOAH KAHAN"),
+        ("TEGAN AND SARA ft. LIGHTS & FE", "TEGAN AND SARA"),
+        ("SOFT FEATHERS", "SOFT FEATHERS"),
+        ("THE ACADEMY IS... AND FRIENDS X", "THE ACADEMY IS... AND FRIENDS"),
     ],
 )
 def test_clean_artist(raw, expected):
@@ -28,6 +33,10 @@ def test_clean_artist(raw, expected):
         ("Song [Radio Edit]", "Song"),
         ("Song ft. Someone", "Song"),
         ("(Untitled)", "(Untitled)"),
+        ("READY NOW (LIVE IN INDIE88 STU", "READY NOW"),
+        ("WHO TAUGHT YOU TO LIVE LIKE TH", "WHO TAUGHT YOU TO LIVE LIKE"),
+        ("WHERE HAVE ALL THE GOOD PEOPLE", "WHERE HAVE ALL THE GOOD"),
+        ("FLOWERS DOWN A FIRE ESCAPE", "FLOWERS DOWN A FIRE ESCAPE"),
     ],
 )
 def test_clean_title(raw, expected):

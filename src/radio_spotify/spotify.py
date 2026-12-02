@@ -57,16 +57,29 @@ def make_client(auth: SpotifyOAuth) -> spotipy.Spotify:
 
 # --- search ---------------------------------------------------------------
 
-_FEAT = re.compile(r"\s+(?:ft\.?|feat\.?|featuring)\s+.*$", re.I)
-_BRACKETS = re.compile(r"\s*[(\[][^)\]]*[)\]]")
+# "ft. X", "ft.X", "feat. X", "featuring X", "w/ X"
+_FEAT = re.compile(r"\s+(?:ft\b\.?|feat\b\.?|featuring\b|w/).*$", re.I)
+_BRACKETS = re.compile(r"\s*[(\[][^)\]]*(?:[)\]]|$)")  # also an unclosed "(LIVE IN INDIE88 STU"
+TRUNCATED_AT = 30  # Indie88 cuts artist and title off at 30 characters
+
+
+def _drop_cut_off_word(s: str) -> str:
+    """'WHO TAUGHT YOU TO LIVE LIKE TH' -> 'WHO TAUGHT YOU TO LIVE LIKE'."""
+    if len(s) >= TRUNCATED_AT and " " in s:
+        return s.rsplit(" ", 1)[0]
+    return s
 
 
 def clean_artist(artist: str) -> str:
-    return _FEAT.sub("", artist).strip()
+    cleaned = _FEAT.sub("", artist).strip()
+    return _drop_cut_off_word(cleaned) if cleaned == artist.strip() else cleaned
 
 
 def clean_title(title: str) -> str:
-    return _BRACKETS.sub("", _FEAT.sub("", title)).strip() or title.strip()
+    cleaned = _BRACKETS.sub("", _FEAT.sub("", title)).strip()
+    if cleaned == title.strip():
+        cleaned = _drop_cut_off_word(cleaned)
+    return cleaned or title.strip()
 
 
 def _norm(s: str) -> str:

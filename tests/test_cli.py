@@ -1,8 +1,20 @@
 from datetime import UTC, date, datetime
 
-from radio_spotify import cli, edge, store
+import pytest
+
+from radio_spotify import cli, edge, indie, store
+from radio_spotify.stations import STATIONS
 
 from .test_edge import FIXTURE
+
+EDGE, INDIE = STATIONS["edge"], STATIONS["indie"]
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Feeds return "no history" unless a test says otherwise."""
+    for feed in (edge, indie):
+        monkeypatch.setattr(feed, "fetch_day", lambda session, day: None)
 
 
 def test_year_window_is_toronto_local():
@@ -11,14 +23,15 @@ def test_year_window_is_toronto_local():
     assert end - start == 365 * 86400
 
 
-def test_playlists_names():
+@pytest.mark.parametrize(("station", "name"), [(EDGE, "102.1 The Edge"), (INDIE, "Indie88")])
+def test_playlists_names(station, name):
     now = datetime(2027, 3, 1, 12, tzinfo=edge.TORONTO)
-    names = [p[0] for p in cli.playlists(now, [2026, 2018])]
+    names = [p[0] for p in cli.playlists(now, [2027, 2017], station)]
     assert names == [
-        "Top 100 This Week on 102.1 The Edge",
-        "Top 100 on 102.1 The Edge in 2026",
-        "Top 100 on 102.1 The Edge in 2018",
-        "Top 100 on 102.1 The Edge of All Time",
+        f"Top 100 This Week on {name}",
+        f"Top 100 on {name} in 2027",
+        f"Top 100 on {name} in 2017",
+        f"Top 100 on {name} of All Time",
     ]
 
 
@@ -37,27 +50,53 @@ def test_ingest_backfills_and_only_marks_complete_days(monkeypatch, tmp_path):
 
     monkeypatch.setattr(edge, "fetch_day", fake_fetch)
     conn = store.connect(tmp_path / "t.db")
+    args = cli.build_parser().parse_args(["ingest", "--station", "edge"])
 
     # 02:00 on Dec 1: Nov 30 isn't final yet, so it's stored but not marked as fetched
-    cli.cmd_ingest(None, conn, datetime(2026, 12, 1, 2, tzinfo=edge.TORONTO))
-    assert len(fetched) == cli.LOOKBACK_DAYS
+    assert cli.cmd_ingest(args, conn, datetime(2026, 12, 1, 2, tzinfo=edge.TORONTO)) == 0
+    assert len(fetched) == EDGE.lookback_days
     assert store.play_count(conn) == 9 * 289
     assert "2026-11-30" not in store.fetched_days(conn, "edge")
     assert "2026-11-29" in store.fetched_days(conn, "edge")
 
     fetched.clear()
-    cli.cmd_ingest(None, conn, datetime(2026, 12, 1, 9, tzinfo=edge.TORONTO))
+    cli.cmd_ingest(args, conn, datetime(2026, 12, 1, 9, tzinfo=edge.TORONTO))
     assert date(2026, 11, 30) in fetched and date(2026, 11, 29) not in fetched
     assert store.play_count(conn) == 9 * 289
     assert "2026-11-30" in store.fetched_days(conn, "edge")
 
 
+def test_ingest_covers_all_stations_and_survives_one_failing(monkeypatch, tmp_path):
+    def broken(session, day):
+        raise RuntimeError("Indie88 is down")
+
+    monkeypatch.setattr(edge, "fetch_day", lambda s, day: [edge.Play(1_796_000_000, "A", "x")])
+    monkeypatch.setattr(indie, "fetch_day", broken)
+    conn = store.connect(tmp_path / "t.db")
+    assert cli.cmd_ingest(None, conn, datetime(2026, 12, 1, 9, tzinfo=edge.TORONTO)) == 1
+    assert store.play_count(conn) == 1  # the Edge's plays were still saved
+
+
+def test_ingest_stores_each_station_separately(monkeypatch, tmp_path):
+    monkeypatch.setattr(edge, "fetch_day", lambda s, day: [edge.Play(1_796_000_000, "A", "x")])
+    monkeypatch.setattr(indie, "fetch_day", lambda s, day: [edge.Play(1_796_000_001, "B", "y")])
+    conn = store.connect(tmp_path / "t.db")
+    cli.cmd_ingest(None, conn, datetime(2026, 12, 1, 9, tzinfo=edge.TORONTO))
+    rows = conn.execute("SELECT station, artist FROM plays ORDER BY station").fetchall()
+    assert rows == [("edge", "A"), ("indie", "B")]
+
+
 def test_rank_command_prints(capsys, tmp_path):
     conn = store.connect(tmp_path / "t.db")
     store.add_plays(conn, "edge", [edge.Play(1_800_000_000, "A", "x")])
+    store.add_plays(conn, "indie", [edge.Play(1_800_000_000, "B", "y")])
+    now = datetime(2026, 12, 1, tzinfo=edge.TORONTO)
     args = cli.build_parser().parse_args(["rank", "--window", "all", "-n", "5"])
-    assert cli.cmd_rank(args, conn, datetime(2026, 12, 1, tzinfo=edge.TORONTO)) == 0
-    assert "A - x" in capsys.readouterr().out
+    assert cli.cmd_rank(args, conn, now) == 0
+    assert capsys.readouterr().out.strip().endswith("A - x")
+    args = cli.build_parser().parse_args(["rank", "--station", "indie", "--window", "all"])
+    cli.cmd_rank(args, conn, now)
+    assert capsys.readouterr().out.strip().endswith("B - y")
 
 
 def test_ingest_rechecks_empty_days(monkeypatch, tmp_path):
@@ -67,13 +106,12 @@ def test_ingest_rechecks_empty_days(monkeypatch, tmp_path):
     assert store.fetched_days(conn, "edge") == set()
 
 
-def test_all_time_excludes_legacy_history():
+@pytest.mark.parametrize(("station", "start"), [(EDGE, (2026, 11, 22)), (INDIE, (2026, 11, 2))])
+def test_all_time_excludes_legacy_history(station, start):
     now = datetime(2027, 3, 1, tzinfo=edge.TORONTO)
-    start, _ = cli.playlists(now, [])[-1][2]
-    assert datetime.fromtimestamp(start, edge.TORONTO) == datetime(
-        2026, 11, 22, tzinfo=edge.TORONTO
-    )
-    assert start > cli.year_window(2018)[1]
+    window = cli.playlists(now, [], station)[-1][2]
+    assert datetime.fromtimestamp(window[0], edge.TORONTO) == datetime(*start, tzinfo=edge.TORONTO)
+    assert window[0] > cli.year_window(2018)[1]
 
 
 def test_spotify_commands_explain_missing_credentials(monkeypatch, tmp_path, caplog):
@@ -84,19 +122,18 @@ def test_spotify_commands_explain_missing_credentials(monkeypatch, tmp_path, cap
     assert ".env.example" in caplog.text
 
 
-def test_all_time_waits_for_90_days_of_history():
-    def names(now):
-        return [p[0] for p in cli.playlists(now, [2026])]
+@pytest.mark.parametrize(
+    ("station", "not_yet", "ready"),
+    [(EDGE, (2027, 2, 19), (2027, 2, 21)), (INDIE, (2027, 1, 30), (2027, 2, 1))],
+)
+def test_all_time_waits_for_90_days_of_history(station, not_yet, ready):
+    def names(*ymd):
+        return [p[0] for p in cli.playlists(datetime(*ymd, tzinfo=edge.TORONTO), [], station)]
 
-    assert "Top 100 on 102.1 The Edge of All Time" not in names(
-        datetime(2026, 12, 2, tzinfo=edge.TORONTO)
-    )
-    assert "Top 100 on 102.1 The Edge of All Time" not in names(
-        datetime(2027, 2, 19, tzinfo=edge.TORONTO)
-    )
-    assert names(datetime(2027, 2, 21, tzinfo=edge.TORONTO))[-1] == (
-        "Top 100 on 102.1 The Edge of All Time"
-    )
+    all_time = f"Top 100 on {station.name} of All Time"
+    assert all_time not in names(2026, 12, 2)
+    assert all_time not in names(*not_yet)
+    assert names(*ready)[-1] == all_time
 
 
 def test_default_years_skip_2026():

@@ -8,20 +8,19 @@ import os
 import sys
 from datetime import date, datetime, timedelta
 
-from . import edge, store
+from . import store
+from .common import TORONTO, make_session
+from .stations import STATIONS, Station
 
 log = logging.getLogger("radio_spotify")
 
-LOOKBACK_DAYS = 14  # the archive keeps ~9 days; look a bit further to be safe
-FINAL_AFTER = timedelta(hours=3)  # the archive is written just after midnight
-STATION_NAME = "102.1 The Edge"
+FINAL_AFTER = timedelta(hours=3)  # a day's history is complete soon after midnight
 REPO_URL = "github.com/dpasut/radio-spotify"
 FAR_FUTURE = 2**62
-# First day from the current feed. "All Time" counts from here: the 2016-2018 history has a
-# 9-year gap after it and would dominate the list for years. It stays in the year playlists.
+# The current feeds started in late 2026, so that year's playlist is skipped.
 FIRST_FEED_YEAR = 2026
-ALL_TIME_START = int(datetime(2026, 11, 22, tzinfo=edge.TORONTO).timestamp())
-# Until then "All Time" would be almost the same list as "This Week", so it isn't created.
+# "All Time" waits until a station has this much history; before that it would be almost the
+# same list as "This Week".
 ALL_TIME_MIN_HISTORY = timedelta(days=90)
 
 
@@ -34,88 +33,109 @@ def week_window(now: datetime) -> tuple[int, int]:
 
 
 def year_window(year: int) -> tuple[int, int]:
-    start = datetime(year, 1, 1, tzinfo=edge.TORONTO)
-    end = datetime(year + 1, 1, 1, tzinfo=edge.TORONTO)
+    start = datetime(year, 1, 1, tzinfo=TORONTO)
+    end = datetime(year + 1, 1, 1, tzinfo=TORONTO)
     return int(start.timestamp()), int(end.timestamp())
 
 
 def default_years(now: datetime) -> list[int]:
     """This year's playlist, except in 2026: the feed only started in late November."""
-    year = now.astimezone(edge.TORONTO).year
+    year = now.astimezone(TORONTO).year
     if year == FIRST_FEED_YEAR:
         log.info("skipping the %d playlist; it starts with %d", year, year + 1)
         return []
     return [year]
 
 
-def playlists(now: datetime, years: list[int]) -> list[tuple[str, str, tuple[int, int]]]:
-    """(name, description phrase, window) for every playlist to sync."""
-    out = [(f"Top 100 This Week on {STATION_NAME}", "in the last 7 days", week_window(now))]
+def playlists(
+    now: datetime, years: list[int], station: Station
+) -> list[tuple[str, str, tuple[int, int]]]:
+    """(name, description phrase, window) for every playlist to sync for a station."""
+    name = station.name
+    out = [(f"Top 100 This Week on {name}", "in the last 7 days", week_window(now))]
     for y in years:
-        out.append((f"Top 100 on {STATION_NAME} in {y}", f"in {y}", year_window(y)))
-    if now.timestamp() >= ALL_TIME_START + ALL_TIME_MIN_HISTORY.total_seconds():
-        out.append(
-            (
-                f"Top 100 on {STATION_NAME} of All Time",
-                "since November 2026",
-                (ALL_TIME_START, FAR_FUTURE),
-            )
-        )
+        out.append((f"Top 100 on {name} in {y}", f"in {y}", year_window(y)))
+    start = station.all_time_start
+    if now.timestamp() >= start + ALL_TIME_MIN_HISTORY.total_seconds():
+        since = f"since {station.feed_start:%B %Y}"
+        out.append((f"Top 100 on {name} of All Time", since, (start, FAR_FUTURE)))
     else:
         log.info(
-            "skipping the All Time playlist until there are %d days of history",
+            "skipping %s's All Time playlist until it has %d days of history",
+            name,
             ALL_TIME_MIN_HISTORY.days,
         )
     return out
+
+
+def selected(args) -> list[Station]:
+    keys = getattr(args, "station", None) or list(STATIONS)
+    return [STATIONS[k] for k in keys]
 
 
 # --- commands -----------------------------------------------------------------
 
 
 def cmd_ingest(args, conn, now: datetime) -> int:
-    today = now.astimezone(edge.TORONTO).date()
-    done = store.fetched_days(conn, edge.STATION)
-    session = edge.make_session()
+    session = make_session()
+    failed = []
+    for station in selected(args):
+        try:
+            ingest_station(conn, session, station, now)
+        except Exception:
+            # Keep going: the other stations' plays still need saving.
+            log.exception("ingest failed for %s", station.name)
+            failed.append(station.name)
+    log.info("ingest finished: %d plays in the database", store.play_count(conn))
+    return 1 if failed else 0
+
+
+def ingest_station(conn, session, station: Station, now: datetime) -> None:
+    today = now.astimezone(TORONTO).date()
+    done = store.fetched_days(conn, station.key)
     oldest_available: date | None = None
     added = 0
-    for back in range(1, LOOKBACK_DAYS + 1):
+    for back in range(1, station.lookback_days + 1):
         day = today - timedelta(days=back)
         if day.isoformat() in done:
             continue
-        plays = edge.fetch_day(session, day)
+        plays = station.feed.fetch_day(session, day)
         if plays is None:
-            log.debug("no archive for %s", day)
+            log.debug("%s: no history for %s", station.key, day)
             continue
-        oldest_available = day
-        n = store.add_plays(conn, edge.STATION, plays)
+        n = store.add_plays(conn, station.key, plays)
         added += n
-        midnight_after = datetime.combine(
-            day + timedelta(days=1), datetime.min.time(), tzinfo=edge.TORONTO
-        )
-        if plays and now >= midnight_after + FINAL_AFTER:  # empty days get re-checked
-            store.mark_fetched(conn, edge.STATION, day.isoformat(), len(plays))
-        log.info("%s: %d plays (%d new)", day, len(plays), n)
+        if plays:
+            oldest_available = day
+            midnight_after = datetime.combine(
+                day + timedelta(days=1), datetime.min.time(), tzinfo=TORONTO
+            )
+            if now >= midnight_after + FINAL_AFTER:  # empty days get re-checked
+                store.mark_fetched(conn, station.key, day.isoformat(), len(plays))
+        log.info("%s %s: %d plays (%d new)", station.key, day, len(plays), n)
 
     if done and oldest_available:
         newest_done = max(date.fromisoformat(d) for d in done)
         if newest_done < oldest_available - timedelta(days=1):
             log.warning(
-                "gap in history: nothing between %s and %s (the archive only keeps about 9 days)",
+                "gap in %s history: nothing between %s and %s (it only keeps %s)",
+                station.name,
                 newest_done,
                 oldest_available,
+                station.retention,
             )
-    log.info("ingest finished: %d new plays, %d total", added, store.play_count(conn))
-    return 0
+    log.info("%s: %d new plays", station.name, added)
 
 
 def cmd_rank(args, conn, now: datetime) -> int:
+    station = STATIONS[args.station]
     if args.window == "week":
         window = week_window(now)
     elif args.window == "year":
-        window = year_window(args.year or now.astimezone(edge.TORONTO).year)
+        window = year_window(args.year or now.astimezone(TORONTO).year)
     else:
-        window = (ALL_TIME_START, FAR_FUTURE)
-    for i, r in enumerate(store.rank(conn, edge.STATION, *window, limit=args.n), 1):
+        window = (station.all_time_start, FAR_FUTURE)
+    for i, r in enumerate(store.rank(conn, station.key, *window, limit=args.n), 1):
         print(f"{i:3}. {r.plays:4} plays  {r.artist} - {r.song}")
     return 0
 
@@ -141,15 +161,16 @@ def cmd_sync(args, conn, now: datetime) -> int:
     cache = store.load_track_cache(conn)
     years = args.year or default_years(now)
     synced = 0
-    for name, phrase, window in playlists(now, years):
-        ranked = store.rank(conn, edge.STATION, *window, now=now.timestamp())
+    jobs = [(st, *p) for st in selected(args) for p in playlists(now, years, st)]
+    for station, name, phrase, window in jobs:
+        ranked = store.rank(conn, station.key, *window, now=now.timestamp())
         stats: dict = {}
         ids = spotify.resolve_tracks(
             sp, conn, ((r.artist, r.song) for r in ranked), cache=cache, stats=stats
         )
         description = (
-            f"The most-played songs on {STATION_NAME} {phrase}. Updated "
-            f"{now.astimezone(edge.TORONTO):%Y-%m-%d}. {REPO_URL}"
+            f"The most-played songs on {station.name} {phrase}. Updated "
+            f"{now.astimezone(TORONTO):%Y-%m-%d}. {REPO_URL}"
         )
         log.info(
             "%s%r: %d tracks (checked the top %d songs, %d not on Spotify)",
@@ -212,7 +233,7 @@ def cmd_import_legacy(args, conn, now: datetime) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="radio-spotify",
-        description="Turn 102.1 the Edge's play history into Spotify playlists.",
+        description="Turn Toronto radio stations' play history into Spotify playlists.",
     )
     p.add_argument(
         "--db",
@@ -222,9 +243,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("ingest", help="fetch recent days of play history")
+    def add_station_filter(parser):
+        parser.add_argument(
+            "--station",
+            choices=list(STATIONS),
+            action="append",
+            help="only this station; repeatable (default: all)",
+        )
+
+    add_station_filter(sub.add_parser("ingest", help="fetch recent days of play history"))
 
     r = sub.add_parser("rank", help="print the most-played songs (no Spotify needed)")
+    r.add_argument("--station", choices=list(STATIONS), default="edge")
     r.add_argument("--window", choices=["week", "year", "all"], default="week")
     r.add_argument("--year", type=int, help="year for --window year (default: this year)")
     r.add_argument("-n", type=int, default=25, help="how many songs to show")
@@ -240,6 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument(
             "--dry-run", action="store_true", help="search Spotify but don't change any playlists"
         )
+        add_station_filter(s)
 
     sub.add_parser("auth", help="log in to Spotify and print a refresh token for CI")
 
@@ -267,7 +298,7 @@ def main(argv: list[str] | None = None) -> int:
         logging.getLogger("urllib3").setLevel(logging.WARNING)
     conn = store.connect(args.db)
     try:
-        return COMMANDS[args.command](args, conn, datetime.now(edge.TORONTO))
+        return COMMANDS[args.command](args, conn, datetime.now(TORONTO))
     finally:
         conn.close()
 

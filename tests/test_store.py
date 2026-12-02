@@ -89,6 +89,7 @@ def test_import_legacy(tmp_path):
                 {"artist": "B", "title": "y", "id": "1500000000.577328"},
                 {"artist": "B", "title": "y", "id": 1500003600000},  # milliseconds
                 {"artist": "B", "title": "", "id": 1500007200},
+                {"artist": "Indie88", "title": "New Music First", "id": 1500010800},
             ]
         }
         c.execute(

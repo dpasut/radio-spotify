@@ -1,3 +1,3 @@
-"""Turn 102.1 the Edge's play history into Spotify playlists."""
+"""Spotify playlists of the most-played songs on Toronto radio."""
 
 __version__ = "2.0.0"

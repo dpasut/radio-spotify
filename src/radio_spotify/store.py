@@ -11,7 +11,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .edge import Play
+from . import indie
+from .common import Play
 
 log = logging.getLogger(__name__)
 
@@ -163,7 +164,12 @@ def import_legacy(conn: sqlite3.Connection, legacy_path: str | Path) -> dict[str
         elif station == "indie":
             for e in data.get("events", []):
                 ts = e.get("id")
-                if e.get("artist") and e.get("title") and ts:
+                if (
+                    e.get("artist")
+                    and e.get("title")
+                    and ts
+                    and indie.is_song(e["artist"], e["title"])
+                ):
                     ts = int(float(ts))  # e.g. "1375329773.577328"
                     ts = ts // 1000 if ts > 10**11 else ts  # tolerate milliseconds
                     plays.setdefault(station, []).append(

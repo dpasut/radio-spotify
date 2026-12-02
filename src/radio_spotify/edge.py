@@ -10,33 +10,24 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass
 from datetime import date, datetime
-from zoneinfo import ZoneInfo
 
 import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util import Retry
+
+from .common import TORONTO, Play, make_session
+
+__all__ = ["TORONTO", "Play", "fetch_day", "make_session", "parse_day", "parse_jsonp"]
 
 log = logging.getLogger(__name__)
 
 STATION = "edge"
 CALLSIGN = "CFNYFM"
-TORONTO = ZoneInfo("America/Toronto")
 ARCHIVE_URL = (
     "https://globalnewselection.s3.amazonaws.com/fm-playlist/results/{callsign}_pl_{day}.js"
 )
-USER_AGENT = "radio-spotify (+https://github.com/dpasut/radio-spotify)"
 
 _JSONP = re.compile(r"^\s*[\w$.]+\((.*)\)\s*;?\s*$", re.S)
 _CLOCK = re.compile(r"^(\d{1,2}):(\d{2})\s*([AP]M)$")
-
-
-@dataclass(frozen=True)
-class Play:
-    played_at: int  # unix seconds
-    artist: str
-    song: str
 
 
 def parse_jsonp(text: str) -> dict:
@@ -69,14 +60,6 @@ def parse_day(payload: dict, day: date) -> list[Play]:
         ts = datetime(day.year, day.month, day.day, *hm, tzinfo=TORONTO)
         plays.append(Play(int(ts.timestamp()), artist, song))
     return plays
-
-
-def make_session() -> requests.Session:
-    session = requests.Session()
-    session.headers["User-Agent"] = USER_AGENT
-    retry = Retry(total=4, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504])
-    session.mount("https://", HTTPAdapter(max_retries=retry))
-    return session
 
 
 def fetch_day(session: requests.Session, day: date) -> list[Play] | None:
