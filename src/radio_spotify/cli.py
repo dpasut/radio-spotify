@@ -102,12 +102,20 @@ def cmd_rank(args, conn, now: datetime) -> int:
     return 0
 
 
+def _have_credentials() -> bool:
+    missing = [v for v in ("SPOTIPY_CLIENT_ID", "SPOTIPY_CLIENT_SECRET") if not os.environ.get(v)]
+    if missing:
+        log.error(
+            "set %s: copy .env.example to .env, fill it in, then run `set -a; . ./.env; set +a`",
+            " and ".join(missing),
+        )
+    return not missing
+
+
 def cmd_sync(args, conn, now: datetime) -> int:
     from . import spotify  # deferred so ingest/rank work without spotipy configured
 
-    missing = [v for v in ("SPOTIPY_CLIENT_ID", "SPOTIPY_CLIENT_SECRET") if not os.environ.get(v)]
-    if missing:
-        log.error("set %s (see README, 'Spotify setup')", " and ".join(missing))
+    if not _have_credentials():
         return 2
     auth = spotify.make_auth()
     sp = spotify.make_client(auth)
@@ -154,6 +162,9 @@ def cmd_update(args, conn, now: datetime) -> int:
 
 def cmd_auth(args, conn, now: datetime) -> int:
     from . import spotify
+
+    if not _have_credentials():
+        return 2
 
     auth = spotify.make_auth(interactive=True)
     me = spotify.make_client(auth).me()

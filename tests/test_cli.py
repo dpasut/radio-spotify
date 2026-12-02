@@ -74,3 +74,11 @@ def test_all_time_excludes_legacy_history():
         2026, 11, 22, tzinfo=edge.TORONTO
     )
     assert start > cli.year_window(2018)[1]
+
+
+def test_spotify_commands_explain_missing_credentials(monkeypatch, tmp_path, caplog):
+    monkeypatch.delenv("SPOTIPY_CLIENT_ID", raising=False)
+    monkeypatch.delenv("SPOTIPY_CLIENT_SECRET", raising=False)
+    for cmd in ("auth", "sync"):
+        assert cli.main(["--db", str(tmp_path / "t.db"), cmd]) == 2
+    assert ".env.example" in caplog.text
