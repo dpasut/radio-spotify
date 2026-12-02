@@ -48,7 +48,9 @@ jobs:
           SPOTIPY_CLIENT_ID: ${{ secrets.SPOTIPY_CLIENT_ID }}
           SPOTIPY_CLIENT_SECRET: ${{ secrets.SPOTIPY_CLIENT_SECRET }}
           SPOTIFY_REFRESH_TOKEN: ${{ secrets.SPOTIFY_REFRESH_TOKEN }}
-        run: uv run --no-sync radio-spotify sync
+          # Optional repository variable (Settings > Secrets and variables > Actions > Variables)
+          PLAYLIST_LENGTH: ${{ vars.PLAYLIST_LENGTH || '100' }}
+        run: uv run --no-sync radio-spotify sync --length "$PLAYLIST_LENGTH"
 
       # Save new plays even if a feed or the Spotify step failed: the Edge only keeps ~9 days.
       - name: Upload database

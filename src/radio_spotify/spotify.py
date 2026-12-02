@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 SCOPE = "playlist-modify-public playlist-modify-private playlist-read-private"
 DEFAULT_REDIRECT_URI = "http://127.0.0.1:8888/callback"
 MISS_RETRY_SECONDS = 30 * 86400
-MAX_TRACKS = 100
+DEFAULT_LENGTH = 100
 
 
 # --- auth -----------------------------------------------------------------
@@ -130,7 +130,7 @@ def resolve_tracks(
     sp: spotipy.Spotify,
     conn: sqlite3.Connection,
     songs: Iterable[tuple[str, str]],
-    want: int = MAX_TRACKS,
+    want: int = DEFAULT_LENGTH,
     cache: dict | None = None,
     stats: dict | None = None,
 ) -> list[str]:
@@ -182,10 +182,13 @@ def sync_playlist(
     track_ids: list[str],
     description: str,
     me: str,
+    length: int = DEFAULT_LENGTH,
     min_tracks: int = 20,
 ) -> str | None:
-    """Create or overwrite a playlist. Returns its id, or None if skipped."""
-    track_ids = list(dict.fromkeys(track_ids))[:MAX_TRACKS]
+    """Create or overwrite a playlist with up to `length` tracks. Returns its id, or None if
+    skipped because too few tracks were found (so a bad run can't empty a playlist)."""
+    track_ids = list(dict.fromkeys(track_ids))[:length]
+    min_tracks = min(min_tracks, length)
     if len(track_ids) < min_tracks:
         log.warning(
             "only %d tracks for %r (need %d); leaving it unchanged",

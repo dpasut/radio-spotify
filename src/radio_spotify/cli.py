@@ -48,17 +48,18 @@ def default_years(now: datetime) -> list[int]:
 
 
 def playlists(
-    now: datetime, years: list[int], station: Station
+    now: datetime, years: list[int], station: Station, length: int = 100
 ) -> list[tuple[str, str, tuple[int, int]]]:
     """(name, description phrase, window) for every playlist to sync for a station."""
     name = station.name
-    out = [(f"Top 100 This Week on {name}", "in the last 7 days", week_window(now))]
+    top = f"Top {length}"
+    out = [(f"{top} This Week on {name}", "in the last 7 days", week_window(now))]
     for y in years:
-        out.append((f"Top 100 on {name} in {y}", f"in {y}", year_window(y)))
+        out.append((f"{top} on {name} in {y}", f"in {y}", year_window(y)))
     start = station.all_time_start
     if now.timestamp() >= start + ALL_TIME_MIN_HISTORY.total_seconds():
         since = f"since {station.feed_start:%B %Y}"
-        out.append((f"Top 100 on {name} of All Time", since, (start, FAR_FUTURE)))
+        out.append((f"{top} on {name} of All Time", since, (start, FAR_FUTURE)))
     else:
         log.info(
             "skipping %s's All Time playlist until it has %d days of history",
@@ -161,13 +162,14 @@ def cmd_sync(args, conn, now: datetime) -> int:
     cache = store.load_track_cache(conn)
     years = args.year or default_years(now)
     synced = 0
-    jobs = [(st, *p) for st in selected(args) for p in playlists(now, years, st)]
+    length = args.length
+    jobs = [(st, *p) for st in selected(args) for p in playlists(now, years, st, length)]
     for station, name, phrase, window in jobs:
-        ranked = store.rank(conn, station.key, *window, now=now.timestamp())
+        # Rank extra songs so a few Spotify misses don't leave the playlist short
+        ranked = store.rank(conn, station.key, *window, limit=length * 3, now=now.timestamp())
         stats: dict = {}
-        ids = spotify.resolve_tracks(
-            sp, conn, ((r.artist, r.song) for r in ranked), cache=cache, stats=stats
-        )
+        songs = ((r.artist, r.song) for r in ranked)
+        ids = spotify.resolve_tracks(sp, conn, songs, want=length, cache=cache, stats=stats)
         description = (
             f"The most-played songs on {station.name} {phrase}. Updated "
             f"{now.astimezone(TORONTO):%Y-%m-%d}. {REPO_URL}"
@@ -180,7 +182,7 @@ def cmd_sync(args, conn, now: datetime) -> int:
             stats["checked"],
             stats["missed"],
         )
-        if args.dry_run or spotify.sync_playlist(sp, name, ids, description, me):
+        if args.dry_run or spotify.sync_playlist(sp, name, ids, description, me, length):
             synced += 1
 
     _warn_if_refresh_token_rotated(auth)
@@ -230,6 +232,13 @@ def cmd_import_legacy(args, conn, now: datetime) -> int:
 # --- entry point --------------------------------------------------------------
 
 
+def playlist_length(value: str) -> int:
+    n = int(value)
+    if not 1 <= n <= 1000:
+        raise argparse.ArgumentTypeError("must be between 1 and 1000")
+    return n
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="radio-spotify",
@@ -269,6 +278,12 @@ def build_parser() -> argparse.ArgumentParser:
         )
         s.add_argument(
             "--dry-run", action="store_true", help="search Spotify but don't change any playlists"
+        )
+        s.add_argument(
+            "--length",
+            type=playlist_length,
+            default=100,
+            help="songs per playlist, 1-1000 (default: 100; also used in the playlist names)",
         )
         add_station_filter(s)
 

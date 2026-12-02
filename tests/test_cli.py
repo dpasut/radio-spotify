@@ -141,3 +141,24 @@ def test_default_years_skip_2026():
     assert cli.default_years(datetime(2027, 1, 1, tzinfo=edge.TORONTO)) == [2027]
     # Toronto's date counts, not UTC's
     assert cli.default_years(datetime(2027, 1, 1, 3, tzinfo=UTC)) == []
+
+
+def test_playlist_names_follow_length():
+    now = datetime(2027, 3, 1, tzinfo=edge.TORONTO)
+    names = [p[0] for p in cli.playlists(now, [2027], EDGE, length=50)]
+    assert names == [
+        "Top 50 This Week on 102.1 The Edge",
+        "Top 50 on 102.1 The Edge in 2027",
+        "Top 50 on 102.1 The Edge of All Time",
+    ]
+
+
+@pytest.mark.parametrize("value", ["0", "1001", "-5"])
+def test_length_out_of_range(value):
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["sync", "--length", value])
+
+
+def test_length_default_and_custom():
+    assert cli.build_parser().parse_args(["sync"]).length == 100
+    assert cli.build_parser().parse_args(["update", "--length", "250"]).length == 250

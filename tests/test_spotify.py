@@ -217,3 +217,17 @@ def test_artist_matches_spelling_variants(station, spotify_name):
 def test_artist_match_still_rejects_other_artists():
     assert not spotify._artist_matches("FLORENCE AND THE MACHINE", track("t", "The Machine Gun"))
     assert not spotify._artist_matches("LOLO", track("t", "Lizzo"))
+
+
+def test_sync_respects_length():
+    sp = FakeSpotify()
+    ids = [f"t{i}" for i in range(250)]
+    spotify.sync_playlist(sp, "Top", ids, "desc", "me", length=150)
+    assert sp.calls[1] == ("replace", "new", ids[:100])
+    assert sp.calls[2] == ("add", "new", ids[100:150])
+
+
+def test_short_playlists_lower_the_minimum():
+    sp = FakeSpotify()
+    assert spotify.sync_playlist(sp, "Top", ["t1", "t2", "t3"], "desc", "me", length=3) == "new"
+    assert sp.calls[1] == ("replace", "new", ["t1", "t2", "t3"])

@@ -67,6 +67,8 @@ uv run radio-spotify rank      # the Edge's top 25 this week; no Spotify account
    - `sync --dry-run` does the Spotify searches without changing any playlists.
    - `--year 2017` (repeatable) updates a specific year's playlist.
    - `--station edge` or `--station indie` limits a command to one station.
+   - `--length 50` changes the playlist length (default 100). The length is part of the name
+     ("Top 50 …"), so changing it creates new playlists instead of shortening the old ones.
 
 ### Running it daily on GitHub Actions
 
@@ -75,6 +77,8 @@ uv run radio-spotify rank      # the Edge's top 25 this week; no Spotify account
 1. Run `radio-spotify auth` locally and copy the refresh token it prints.
 2. Add the repository secrets `SPOTIPY_CLIENT_ID`, `SPOTIPY_CLIENT_SECRET` and `SPOTIFY_REFRESH_TOKEN`.
 3. Start the workflow once from the Actions tab. The first run creates the `data` release.
+
+To change the playlist length, add a repository variable (not a secret) named `PLAYLIST_LENGTH`.
 
 Missing more than about 9 days loses the Edge's plays for those days for good, because that's all
 the station keeps (Indie88 keeps about 30).
