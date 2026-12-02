@@ -25,9 +25,16 @@ ALL_TIME_MIN_HISTORY = timedelta(days=90)
 # --- time windows -----------------------------------------------------------
 
 
-def week_window(now: datetime) -> tuple[int, int]:
-    end = int(now.timestamp())
-    return end - 7 * 86400, end
+def week_window(now: datetime, station: Station) -> tuple[int, int]:
+    """The last 7 complete days, midnight to midnight in the station's time zone.
+
+    Ingest only stores complete days, so ending at the last midnight (rather than now) makes
+    every run cover exactly a week of plays.
+    """
+    today = station.local_date(now)
+    start = station.midnight(today - timedelta(days=7))
+    end = station.midnight(today)
+    return int(start.timestamp()), int(end.timestamp())
 
 
 def year_window(year: int, station: Station) -> tuple[int, int]:
@@ -61,7 +68,7 @@ def playlists(
     name = station.name
     years = default_years(now, station) if years is None else years
     top = f"Top {length}"
-    out = [(f"{top} This Week on {name}", "in the last 7 days", week_window(now))]
+    out = [(f"{top} This Week on {name}", "in the last 7 days", week_window(now, station))]
     for y in years:
         out.append((f"{top} on {name} in {y}", f"in {y}", year_window(y, station)))
     start = station.all_time_start
@@ -136,7 +143,7 @@ def ingest_station(conn, session, station: Station, now: datetime) -> None:
 
 def rank_window(args, station: Station, now: datetime) -> tuple[int, int]:
     if args.window == "week":
-        return week_window(now)
+        return week_window(now, station)
     if args.window == "year":
         return year_window(args.year or station.local_date(now).year, station)
     return (station.all_time_start, FAR_FUTURE)

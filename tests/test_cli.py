@@ -246,3 +246,21 @@ def test_playlists_default_years():
 
     assert names(datetime(2026, 12, 2, tzinfo=UTC)) == ["Top 100 This Week on 102.1 The Edge"]
     assert "Top 100 on 102.1 The Edge in 2027" in names(datetime(2027, 6, 1, tzinfo=UTC))
+
+
+def test_week_window_is_last_seven_complete_days():
+    now = datetime(2026, 12, 3, 4, 23, tzinfo=edge.TORONTO)  # the daily run
+    start, end = cli.week_window(now, EDGE)
+    assert datetime.fromtimestamp(start, edge.TORONTO) == datetime(
+        2026, 11, 26, tzinfo=edge.TORONTO
+    )
+    assert datetime.fromtimestamp(end, edge.TORONTO) == datetime(2026, 12, 3, tzinfo=edge.TORONTO)
+    # Same window at any time of day
+    assert cli.week_window(datetime(2026, 12, 3, 23, 59, tzinfo=edge.TORONTO), EDGE) == (start, end)
+
+
+def test_week_window_across_dst_change():
+    # Clocks went back on 2026-11-01, so that week is 7 days and 1 hour long
+    start, end = cli.week_window(datetime(2026, 11, 5, 12, tzinfo=edge.TORONTO), EDGE)
+    assert end - start == 7 * 86400 + 3600
+    assert datetime.fromtimestamp(start, edge.TORONTO).hour == 0
