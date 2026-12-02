@@ -44,18 +44,26 @@ def year_window(year: int, station: Station) -> tuple[int, int]:
 
 
 def default_years(now: datetime, station: Station) -> list[int]:
-    """This year's playlist, unless the station's feed started partway through this year."""
-    year = station.local_date(now).year
-    if year == station.feed_start.year:
+    """The year playlists to update by default.
+
+    - This year's, unless the station's feed started partway through this year.
+    - In January, last year's too, so it gets finished with the year's final days. That
+      includes the partial year the feed started in (for the first stations, Nov-Dec 2026).
+    """
+    today = station.local_date(now)
+    years = []
+    if today.month == 1 and today.year - 1 >= station.feed_start.year:
+        years.append(today.year - 1)
+    if today.year == station.feed_start.year:
         log.info(
-            "skipping %s's %d playlist; its feed started on %s, so it starts with %d",
+            "skipping %s's %d playlist until it's finished; its feed started on %s",
             station.name,
-            year,
+            today.year,
             station.feed_start,
-            year + 1,
         )
-        return []
-    return [year]
+    else:
+        years.append(today.year)
+    return years
 
 
 def playlists(

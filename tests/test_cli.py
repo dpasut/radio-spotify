@@ -170,11 +170,17 @@ def test_all_time_waits_for_90_days_of_history(station, not_yet, ready):
 
 
 @pytest.mark.parametrize("station", [EDGE, INDIE])
-def test_default_years_skip_2026(station):
-    assert cli.default_years(datetime(2026, 12, 31, 23, tzinfo=edge.TORONTO), station) == []
-    assert cli.default_years(datetime(2027, 1, 1, tzinfo=edge.TORONTO), station) == [2027]
+def test_default_years(station):
+    def years(*ymd, tz=edge.TORONTO):
+        return cli.default_years(datetime(*ymd, tzinfo=tz), station)
+
+    assert years(2026, 12, 31, 23) == []  # 2026 is only partly covered, so it waits
+    assert years(2027, 1, 1) == [2026, 2027]  # January: finish 2026, start 2027
+    assert years(2027, 1, 31, 23) == [2026, 2027]
+    assert years(2027, 2, 1) == [2027]
+    assert years(2028, 1, 15) == [2027, 2028]
     # Toronto's date counts, not UTC's
-    assert cli.default_years(datetime(2027, 1, 1, 3, tzinfo=UTC), station) == []
+    assert years(2027, 1, 1, 3, tz=UTC) == []
 
 
 VANCOUVER = Station(
@@ -206,7 +212,13 @@ def test_station_timezone_sets_day_and_year_boundaries():
 
 def test_year_playlist_skipped_in_feed_start_year():
     assert cli.default_years(datetime(2027, 8, 1, tzinfo=UTC), VANCOUVER) == []
-    assert cli.default_years(datetime(2028, 1, 1, 12, tzinfo=UTC), VANCOUVER) == [2028]
+    assert cli.default_years(datetime(2028, 1, 1, 12, tzinfo=UTC), VANCOUVER) == [2027, 2028]
+    assert cli.default_years(datetime(2028, 2, 1, 12, tzinfo=UTC), VANCOUVER) == [2028]
+
+
+def test_no_previous_year_before_the_feed_started():
+    # A feed that started in May 2027 has nothing for 2026
+    assert cli.default_years(datetime(2027, 1, 15, 12, tzinfo=UTC), VANCOUVER) == []
 
 
 def test_ingest_uses_station_local_dates(monkeypatch, tmp_path):
