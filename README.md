@@ -129,6 +129,14 @@ uv run ty check        # type checking
   archive also has gaps, for example 2026-11-25 to 2026-11-27.
 - Spotify matching is best-effort: a song may match a live or remastered version, or none at all.
 
+## Use of AI
+
+Most of the 1.0 rewrite (code, tests and documentation) was written with AI assistance, using
+[Claude Code](https://claude.com/claude-code) by Anthropic. Commits since then that include
+AI-written changes are marked with a `Co-Authored-By: Claude` trailer.
+
+All code is reviewed by hand before it's merged.
+
 ## License
 
 [MIT](LICENSE)
