@@ -7,7 +7,7 @@ from datetime import date, datetime
 from types import ModuleType
 from zoneinfo import ZoneInfo
 
-from . import edge, indie, q107
+from . import edge, indie, q107, rock95
 
 
 @dataclass(frozen=True)
@@ -23,6 +23,9 @@ class Station:
     # The station's local time zone. Days and years are split at its midnight, and feed
     # modules get dates in it.
     timezone: str = "America/Toronto"
+    # The feed only shows recent songs, so `poll` collects them into a buffer every couple of
+    # hours (the feed module also has fetch_recent(session) -> list[Play]). See buffer.py.
+    polled: bool = False
 
     @property
     def tz(self) -> ZoneInfo:
@@ -65,6 +68,16 @@ STATIONS = {
             lookback_days=14,
             retention="about 9 days",
             feed_start=date(2026, 11, 24),
+        ),
+        Station(
+            key="rock95",
+            name="Rock 95",
+            feed=rock95,
+            lookback_days=14,
+            retention="about 5 hours, collected every 2 hours",
+            # First full day the poll workflow collects; set when this is merged.
+            feed_start=date(2026, 12, 4),
+            polled=True,
         ),
     ]
 }

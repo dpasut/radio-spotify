@@ -12,10 +12,17 @@ EDGE, INDIE = STATIONS["edge"], STATIONS["indie"]
 
 
 @pytest.fixture(autouse=True)
-def no_network(monkeypatch):
-    """Every station's feed returns "no history" unless a test says otherwise."""
+def no_network(monkeypatch, tmp_path):
+    """No feed goes online: fetches return "no history" unless a test says otherwise.
+
+    Polled stations' fetch_day only reads the local buffer, which goes to a temporary folder.
+    """
+    monkeypatch.setenv("RADIO_BUFFER_DIR", str(tmp_path / "buffers"))
     for station in STATIONS.values():
-        monkeypatch.setattr(station.feed, "fetch_day", lambda session, day: None)
+        if station.polled:
+            monkeypatch.setattr(station.feed, "fetch_recent", lambda session: [])
+        else:
+            monkeypatch.setattr(station.feed, "fetch_day", lambda session, day: None)
 
 
 def test_year_window_is_toronto_local():
@@ -275,3 +282,49 @@ def test_week_window_across_dst_change():
     start, end = cli.week_window(datetime(2026, 11, 5, 12, tzinfo=TORONTO), EDGE)
     assert end - start == 7 * 86400 + 3600
     assert datetime.fromtimestamp(start, TORONTO).hour == 0
+
+
+def test_poll_fills_the_buffer_and_ingest_reads_it(monkeypatch, tmp_path, caplog):
+    import logging
+
+    from radio_spotify import buffer, rock95
+
+    t = int(datetime(2026, 12, 1, 12, tzinfo=TORONTO).timestamp())
+    polls = [
+        [Play(t + 600, "A", "x"), Play(t, "B", "y")],
+        [Play(t + 1200, "C", "z"), Play(t + 600, "A", "x")],  # overlaps the last poll
+        [Play(t + 13 * 3600, "D", "w")],  # 1am on Dec 2, after missed polls
+    ]
+    monkeypatch.setattr(rock95, "fetch_recent", lambda session: polls.pop(0))
+    conn = store.connect(tmp_path / "t.db")
+    args = cli.build_parser().parse_args(["poll"])
+    now = datetime(2026, 12, 2, 2, tzinfo=TORONTO)
+    assert cli.cmd_poll(args, conn, now) == 0
+    assert cli.cmd_poll(args, conn, now) == 0
+    with caplog.at_level(logging.WARNING):
+        assert cli.cmd_poll(args, conn, now) == 0
+    assert "polls were missed" in caplog.text
+    assert len(buffer.load(buffer.path_for("rock95")) or []) == 4
+
+    ingest = cli.build_parser().parse_args(["ingest", "--station", "rock95"])
+    cli.cmd_ingest(ingest, conn, datetime(2026, 12, 2, 9, tzinfo=TORONTO))
+    rows = conn.execute("SELECT artist FROM plays WHERE station = 'rock95' ORDER BY played_at")
+    assert [r[0] for r in rows] == ["B", "A", "C"]  # D is from Dec 2, which isn't complete
+
+
+def test_poll_only_touches_polled_stations(monkeypatch, tmp_path):
+
+    args = cli.build_parser().parse_args(["poll"])
+    assert cli.cmd_poll(args, store.connect(":memory:"), datetime.now(UTC)) == 0
+    assert [p.name for p in (tmp_path / "buffers").iterdir()] == ["rock95.jsonl"]
+
+
+def test_poll_failure_is_reported(monkeypatch, tmp_path):
+    from radio_spotify import rock95
+
+    def broken(session):
+        raise RuntimeError("feed down")
+
+    monkeypatch.setattr(rock95, "fetch_recent", broken)
+    args = cli.build_parser().parse_args(["poll"])
+    assert cli.cmd_poll(args, store.connect(":memory:"), datetime.now(UTC)) == 1
