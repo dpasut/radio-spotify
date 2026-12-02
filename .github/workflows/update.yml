@@ -1,0 +1,71 @@
+name: Update playlists
+
+# Daily at 09:23 UTC (04:23 or 05:23 in Toronto), after the previous day's archive is published.
+on:
+  schedule:
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: update-playlists
+  cancel-in-progress: false
+
+permissions:
+  contents: write # read/write the "data" release that stores data.db
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RADIO_DB_PATH: data.db
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen --no-dev
+
+      - name: Download database
+        id: download
+        run: |
+          if gh release view data > /dev/null 2>&1; then
+            gh release download data --pattern data.db
+            echo "HAD_RELEASE=1" >> "$GITHUB_ENV"
+          else
+            echo "::notice::No 'data' release yet; starting a new database"
+            echo "HAD_RELEASE=0" >> "$GITHUB_ENV"
+          fi
+          echo "PLAYS_BEFORE=$(uv run --no-sync python scripts/play_count.py data.db)" >> "$GITHUB_ENV"
+
+      - name: Fetch play history
+        id: ingest
+        run: uv run --no-sync radio-spotify ingest
+
+      - name: Update Spotify playlists
+        env:
+          SPOTIPY_CLIENT_ID: ${{ secrets.SPOTIPY_CLIENT_ID }}
+          SPOTIPY_CLIENT_SECRET: ${{ secrets.SPOTIPY_CLIENT_SECRET }}
+          SPOTIFY_REFRESH_TOKEN: ${{ secrets.SPOTIFY_REFRESH_TOKEN }}
+          # Optional repository variable (Settings > Secrets and variables > Actions > Variables)
+          PLAYLIST_LENGTH: ${{ vars.PLAYLIST_LENGTH || '100' }}
+        run: uv run --no-sync radio-spotify sync --length "$PLAYLIST_LENGTH"
+
+      # Save new plays even if a feed or the Spotify step failed: the Edge only keeps ~9 days.
+      - name: Upload database
+        if: always() && steps.download.outcome == 'success'
+        run: |
+          after=$(uv run --no-sync python scripts/play_count.py data.db)
+          echo "plays: $PLAYS_BEFORE -> $after"
+          if [ "$after" -lt "$PLAYS_BEFORE" ]; then
+            echo "::error::Play count went down; not uploading"
+            exit 1
+          fi
+          if [ "$HAD_RELEASE" = 1 ]; then
+            gh release upload data data.db --clobber
+          else
+            # Fails (rather than overwriting) if the release exists but couldn't be read earlier.
+            gh release create data data.db --prerelease --title "Play history database" \
+              --notes "SQLite database of 102.1 the Edge and Indie88 plays, updated daily by the Update playlists workflow."
+          fi

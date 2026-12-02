@@ -1,4 +1,0 @@
-#!/bin/bash
-
-cd <folder path>
-/usr/bin/make run &> playlist.log

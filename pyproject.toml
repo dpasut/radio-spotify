@@ -1,0 +1,37 @@
+[project]
+name = "radio-spotify"
+version = "2.0.0"
+description = "Spotify playlists of the most-played songs on Toronto radio (102.1 the Edge, Indie88)"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Daniel Pasut" }]
+requires-python = ">=3.12"
+dependencies = [
+    "requests>=2.32,<3",
+    "spotipy>=2.26,<3",
+    "tzdata; sys_platform == 'win32'",
+]
+
+[project.scripts]
+radio-spotify = "radio_spotify.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "ty>=1.0.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

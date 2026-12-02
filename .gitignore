@@ -1,8 +1,13 @@
-*.*~
-/spotify-creds.json
-/data.db
-/.cache-*
-/creds.json
+# local data and secrets
+*.db
+.env
+.spotify-token-cache
+.cache*
+
+# python
+__pycache__/
 *.pyc
-/playlist.log
-/auto.sh
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
