@@ -1,7 +1,7 @@
 # radio-spotify
 
 [![CI](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml/badge.svg)](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml)
-[![Update playlists](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml/badge.svg)](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml)
+[![Update playlists](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml/badge.svg?event=schedule)](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml)
 
 Spotify playlists of the songs two Toronto radio stations play most, **102.1 the Edge** and
 **Indie88**, rebuilt every day from each station's own play history.
