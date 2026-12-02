@@ -17,7 +17,7 @@ Each station gets the same three playlists ("102.1 The Edge" or "Indie88" in the
 and All Time playlists will be linked here once they start:
 
 - **Top 100 This Week on …**: the last 7 days.
-- **Top 100 on … in <year>**: the calendar year so far, updated daily. Each January the
+- **Top 100 on … in \<year\>**: the calendar year so far, updated daily. Each January the
   previous year's playlist gets its final update too. The first is 2026 (from November), finished
   in January 2027.
 - **Top 100 on … of All Time**: every play since the current feeds started (November 22, 2026
