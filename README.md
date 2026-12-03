@@ -15,6 +15,7 @@ Listen on Spotify:
 - [Top 100 This Week on Indie88](https://open.spotify.com/playlist/5HUdfIj7PBjKnJl7MiD4CI)
 - [Top 100 This Week on Q107](https://open.spotify.com/playlist/3vsMgearCSWpvvFyNsiTPb)
 - [Top 100 This Week on Rock 95](https://open.spotify.com/playlist/13E5ytTkJ5jnK1CdxJr2Yl)
+- [Top 100 This Week on CHUM 104.5](https://open.spotify.com/playlist/29IVpTRc8cEVYIOq1QQTfk)
 
 Each station gets the same three playlists, with the station's name in the title. The year and
 All Time playlists will be linked here once they start:
