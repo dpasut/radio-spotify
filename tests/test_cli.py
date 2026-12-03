@@ -359,3 +359,8 @@ def test_polled_days_stay_open_for_late_polls(monkeypatch, tmp_path):
 
     cli.cmd_ingest(ingest, conn, datetime(2026, 12, 4, 9, 23, tzinfo=TORONTO))
     assert "2026-12-01" in store.fetched_days(conn, "rock95")  # final after 2 days
+
+
+def test_rock95_all_time_includes_the_imported_week():
+    start, _ = cli.playlists(datetime(2027, 3, 1, tzinfo=TORONTO), [], STATIONS["rock95"])[-1][2]
+    assert datetime.fromtimestamp(start, TORONTO) == datetime(2026, 11, 27, tzinfo=TORONTO)
