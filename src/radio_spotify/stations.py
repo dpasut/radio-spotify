@@ -7,7 +7,7 @@ from datetime import date, datetime
 from types import ModuleType
 from zoneinfo import ZoneInfo
 
-from . import edge, indie, q107, rock95
+from . import chum, edge, indie, q107, rock95
 
 
 @dataclass(frozen=True)
@@ -79,6 +79,15 @@ STATIONS = {
             # polling took over from Dec 3.
             feed_start=date(2026, 11, 27),
             polled=True,
+        ),
+        Station(
+            key="chum",
+            name="CHUM 104.5",
+            feed=chum,
+            lookback_days=9,
+            retention="about 7 days",
+            # The first full day the iHeart history still had when this station was added
+            feed_start=date(2026, 11, 28),
         ),
     ]
 }
