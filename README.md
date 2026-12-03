@@ -13,9 +13,10 @@ Listen on Spotify:
 - [Top 100 This Week on 102.1 The Edge](https://open.spotify.com/playlist/3nlYz5crZVhAlwkLprmmDW)
 - [Top 100 This Week on Indie88](https://open.spotify.com/playlist/5HUdfIj7PBjKnJl7MiD4CI)
 - [Top 100 This Week on Q107](https://open.spotify.com/playlist/3vsMgearCSWpvvFyNsiTPb)
+- [Top 100 This Week on Rock 95](https://open.spotify.com/playlist/13E5ytTkJ5jnK1CdxJr2Yl)
 
-Each station gets the same three playlists, with the station's name in the title. Rock 95's, and
-the year and All Time playlists, will be linked here once they start:
+Each station gets the same three playlists, with the station's name in the title. The year and
+All Time playlists will be linked here once they start:
 
 - **Top 100 This Week on …**: the last 7 days.
 - **Top 100 on … in \<year\>**: the calendar year so far, updated daily. Each January the
