@@ -111,6 +111,40 @@ about 3½ hours loses the songs in between; the poll log warns when that happens
 GitHub pauses scheduled workflows in public repos after 60 days without commits; if that happens,
 re-enable them from the Actions tab.
 
+#### If GitHub doesn't run the schedules
+
+GitHub's scheduled runs are best-effort, and for this repo they haven't run at all. An always-on
+machine (here, a Raspberry Pi) can start the workflows through GitHub's API at the same times
+instead, with [`scripts/dispatch_workflow.sh`](scripts/dispatch_workflow.sh):
+
+1. Create a fine-grained token (GitHub → Settings → Developer settings → Fine-grained tokens):
+   repository access **only `dpasut/radio-spotify`**, permission **Actions: Read and write**, and
+   nothing else. It can start and cancel this repo's runs, but can't touch code, data or secrets.
+2. On the Pi:
+
+   ```sh
+   mkdir -p ~/radio-spotify ~/.config/radio-spotify
+   curl -fsSL https://raw.githubusercontent.com/dpasut/radio-spotify/master/scripts/dispatch_workflow.sh \
+     -o ~/radio-spotify/dispatch_workflow.sh
+   chmod +x ~/radio-spotify/dispatch_workflow.sh
+   (umask 077; nano ~/.config/radio-spotify/token)   # paste the token, save
+   ~/radio-spotify/dispatch_workflow.sh poll           # test: should print "started poll.yml"
+   ```
+
+3. Add these lines with `crontab -e`:
+
+   ```
+   17 * * * * $HOME/radio-spotify/dispatch_workflow.sh poll >> $HOME/radio-spotify/dispatch.log 2>&1
+   23 * * * * $HOME/radio-spotify/dispatch_workflow.sh update --if-utc-hour 09 >> $HOME/radio-spotify/dispatch.log 2>&1
+   ```
+
+   The update line runs every hour but only starts the workflow during 09:xx UTC, so it stays
+   right through daylight saving changes whatever the Pi's time zone. `dispatch.log` gets one
+   line per run, and failures say why.
+
+The workflows keep their own `schedule:` too. If GitHub starts running those as well, the extra
+runs are harmless: polls skip songs they already have, and overlapping updates queue up.
+
 ## Data
 
 `data.db` has three tables:
