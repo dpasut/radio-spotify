@@ -34,8 +34,8 @@ All Time playlists will be linked here once they start:
      keep about 9 days.
    - indie88.com's "Recently Played" page has an API with about 30 days. Ads and station IDs that
      show up in it are filtered out.
-   - Rock 95's player feed only holds its last 50 songs (about 5 hours), so a second workflow,
-     [`poll.yml`](.github/workflows/poll.yml), reads it every 2 hours into a buffer file on the
+   - Rock 95's player feed only holds its last 50 songs (as little as 3½ hours), so a second
+     workflow, [`poll.yml`](.github/workflows/poll.yml), reads it every hour into a buffer file on the
      `data` release, and the daily run takes whole days from there.
 2. **Rank:** count plays per song over each time window. Ties are shuffled, but stay the same for a week.
 3. **Match:** search Spotify for each song, and check that the artist matches. Before searching,
@@ -89,7 +89,7 @@ uv run radio-spotify rank      # this week's top 25 across all stations; no Spot
 ### Running it daily on GitHub Actions
 
 [`update.yml`](.github/workflows/update.yml) runs every morning, and
-[`poll.yml`](.github/workflows/poll.yml) collects Rock 95's songs every 2 hours. To set them up on
+[`poll.yml`](.github/workflows/poll.yml) collects Rock 95's songs every hour. To set them up on
 a fork:
 
 1. Run `radio-spotify auth` locally and copy the refresh token it prints.
@@ -101,7 +101,7 @@ To change the playlist length, add a repository variable (not a secret) named `P
 
 Missing more than about 9 days loses the Edge's and Q107's plays for those days for good, because
 that's all those stations keep (Indie88 keeps about 30). For Rock 95, missing polls for more than
-about 5 hours loses the songs in between; the poll log warns when that happens.
+about 3½ hours loses the songs in between; the poll log warns when that happens.
 GitHub pauses scheduled workflows in public repos after 60 days without commits. Both workflows
 avoid that by re-enabling themselves at the end of each run, which resets the timer. If it does get
 paused, re-enable it from the Actions tab.
@@ -112,6 +112,10 @@ paused, re-enable it from the Actions tab.
 - `plays`: station, time, artist, song.
 - `fetched_days`: days already fetched.
 - `track_cache`: Spotify search results.
+
+Before each daily run, the workflow saves a gzipped copy of the database on the `data` release:
+`data-YYYY-MM-DD.db.gz` (only the latest is kept) and `data-YYYY-Www.db.gz` (one per week, for 8
+weeks). To restore one, download it, `gunzip` it, and upload it to the release as `data.db`.
 
 ```sh
 sqlite3 data.db "SELECT artist, song, count(*) FROM plays WHERE station = 'edge' GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 10"

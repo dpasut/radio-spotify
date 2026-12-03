@@ -1,11 +1,17 @@
 name: Poll Rock 95
 
-# Rock 95's feed only holds its last ~5 hours of songs, so collect them every 2 hours into a
-# buffer (rock95.jsonl on the "data" release). The daily update reads whole days from it.
+# Rock 95's feed only holds its last 50 songs (as little as ~3.5 hours), so collect them every
+# hour into a buffer (rock95.jsonl on the "data" release). The daily update reads whole days
+# from it. Hourly leaves room for a delayed or skipped scheduled run without losing songs.
 on:
   schedule:
-    - cron: "17 */2 * * *" # :17 past every even hour, UTC
+    - cron: "17 * * * *" # :17 past every hour
   workflow_dispatch:
+    inputs:
+      start_new_buffer:
+        description: Start a new, empty buffer if rock95.jsonl is missing from the data release
+        type: boolean
+        default: false
 
 concurrency:
   group: poll-buffers
@@ -17,38 +23,57 @@ permissions:
 
 jobs:
   poll:
+    # Only master's code runs against the shared data release, even if started by hand elsewhere
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The token is only given to the steps that use gh, not to setup or the feed-parsing code
     env:
-      GH_TOKEN: ${{ github.token }}
       RADIO_BUFFER_DIR: buffers
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false # nothing here pushes; don't leave the token in .git/config
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
           python-version: "3.12"
       - run: uv sync --frozen --no-dev
 
+      # A missing buffer is an error, not a fresh start, so a lost file is noticed instead of
+      # being silently replaced. To start over on purpose, run this manually with
+      # "Start a new buffer" checked.
       - name: Download buffer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          START_NEW_BUFFER: ${{ inputs.start_new_buffer || false }}
         run: |
           mkdir -p buffers
-          # If listing the assets fails, stop here rather than start an empty buffer that
-          # would then replace the real one.
-          assets=$(gh release view data --json assets --jq '.assets[].name')
-          if echo "$assets" | grep -qx rock95.jsonl; then
-            gh release download data --pattern rock95.jsonl --dir buffers
-          else
-            echo "::notice::No Rock 95 buffer yet; starting a new one"
+          rc=0
+          scripts/release_asset.sh get rock95.jsonl buffers || rc=$?
+          if [ "$rc" = 3 ]; then
+            if [ "$START_NEW_BUFFER" = true ]; then
+              echo "::notice::Starting a new Rock 95 buffer"
+            else
+              echo "::error::rock95.jsonl is missing from the data release. To start a new one, run this workflow manually with 'Start a new buffer' checked."
+              exit 1
+            fi
+          elif [ "$rc" != 0 ]; then
+            exit "$rc"
           fi
 
       - name: Poll
         run: uv run --no-sync radio-spotify poll
 
       - name: Upload buffer
-        run: gh release upload data buffers/rock95.jsonl --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release_asset.sh put buffers/rock95.jsonl
 
       # GitHub disables scheduled workflows in public repos after 60 days without commits.
       # Re-enabling the workflow through the API resets that timer.
       - name: Keep the schedule alive
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/poll.yml/enable"

@@ -16,41 +16,76 @@ permissions:
 
 jobs:
   update:
+    # Only master's code runs against the shared data release, even if started by hand elsewhere
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    # The token is only given to the steps that use gh, not to setup or the feed-parsing code
     env:
-      GH_TOKEN: ${{ github.token }}
       RADIO_DB_PATH: data.db
       RADIO_BUFFER_DIR: buffers
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false # nothing here pushes; don't leave the token in .git/config
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
           python-version: "3.12"
       - run: uv sync --frozen --no-dev
 
+      # Any error other than "the release doesn't exist" fails here, rather than being mistaken
+      # for a first run and starting over with an empty database.
       - name: Download database
+        env:
+          GH_TOKEN: ${{ github.token }}
         id: download
         run: |
-          if gh release view data > /dev/null 2>&1; then
-            gh release download data --pattern data.db
+          state=$(scripts/release_asset.sh status)
+          if [ "$state" = present ]; then
+            scripts/release_asset.sh get data.db .
             echo "HAD_RELEASE=1" >> "$GITHUB_ENV"
-            # Plays collected every 2 hours by poll.yml, for feeds that only show recent songs
-            assets=$(gh release view data --json assets --jq '.assets[].name')
-            if echo "$assets" | grep -qx rock95.jsonl; then
-              gh release download data --pattern rock95.jsonl --dir buffers
+            # Plays collected by poll.yml, for feeds that only show recent songs
+            rc=0
+            scripts/release_asset.sh get rock95.jsonl buffers || rc=$?
+            if [ "$rc" = 3 ]; then
+              echo "::warning::No rock95.jsonl on the data release; Rock 95 gets no new plays"
+            elif [ "$rc" != 0 ]; then
+              exit "$rc"
             fi
           else
-            echo "::notice::No 'data' release yet; starting a new database"
+            echo "::notice::No 'data' release yet; starting a new database. Playlists aren't synced on this run."
             echo "HAD_RELEASE=0" >> "$GITHUB_ENV"
           fi
-          echo "PLAYS_BEFORE=$(uv run --no-sync python scripts/play_count.py data.db)" >> "$GITHUB_ENV"
+          before=$(uv run --no-sync python scripts/play_count.py data.db)
+          echo "PLAYS_BEFORE=$before" >> "$GITHUB_ENV"
+
+      # Copies of the database as it was before this run: today's (yesterday's is deleted) and
+      # one per week for 8 weeks, gzipped, on the data release.
+      - name: Back up database
+        if: env.HAD_RELEASE == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/release_asset.sh backup data.db daily 1
+          scripts/release_asset.sh backup data.db weekly 8
+
+      # Catch Rock 95's latest songs in case the last scheduled poll ran late. This copy of the
+      # buffer is only used for this run; poll.yml keeps the one on the release.
+      - name: Poll Rock 95
+        if: env.HAD_RELEASE == '1'
+        run: uv run --no-sync radio-spotify poll || echo "::warning::Couldn't poll Rock 95; using the buffer as it is"
 
       - name: Fetch play history
         id: ingest
         run: uv run --no-sync radio-spotify ingest
 
+      # Runs even if one station's feed failed, so the other stations' playlists stay current;
+      # the run is still marked failed. Skipped on a first run, which only has a few days of data.
       - name: Update Spotify playlists
+        if: ${{ !cancelled() && steps.download.outcome == 'success' && env.HAD_RELEASE == '1' }}
+        # Leaves time for the database upload before the job's own limit
+        timeout-minutes: 15
         env:
           SPOTIPY_CLIENT_ID: ${{ secrets.SPOTIPY_CLIENT_ID }}
           SPOTIPY_CLIENT_SECRET: ${{ secrets.SPOTIPY_CLIENT_SECRET }}
@@ -61,7 +96,9 @@ jobs:
 
       # Save new plays even if a feed or the Spotify step failed: some feeds only keep ~9 days.
       - name: Upload database
-        if: always() && steps.download.outcome == 'success'
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           after=$(uv run --no-sync python scripts/play_count.py data.db)
           echo "plays: $PLAYS_BEFORE -> $after"
@@ -70,7 +107,7 @@ jobs:
             exit 1
           fi
           if [ "$HAD_RELEASE" = 1 ]; then
-            gh release upload data data.db --clobber
+            scripts/release_asset.sh put data.db
           else
             # Fails (rather than overwriting) if the release exists but couldn't be read earlier.
             gh release create data data.db --prerelease --title "Play history database" \
@@ -81,4 +118,6 @@ jobs:
       # Re-enabling the workflow through the API resets that timer, so it keeps running.
       - name: Keep the schedule alive
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/update.yml/enable"

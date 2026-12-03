@@ -313,10 +313,19 @@ def test_poll_fills_the_buffer_and_ingest_reads_it(monkeypatch, tmp_path, caplog
 
 
 def test_poll_only_touches_polled_stations(monkeypatch, tmp_path):
+    from radio_spotify import rock95
 
+    monkeypatch.setattr(rock95, "fetch_recent", lambda session: [Play(1_800_000_000, "A", "x")])
     args = cli.build_parser().parse_args(["poll"])
     assert cli.cmd_poll(args, store.connect(":memory:"), datetime.now(UTC)) == 0
     assert [p.name for p in (tmp_path / "buffers").iterdir()] == ["rock95.jsonl"]
+
+
+def test_empty_feed_fails_the_poll(tmp_path, caplog):
+    # The no_network fixture makes fetch_recent return nothing
+    args = cli.build_parser().parse_args(["poll"])
+    assert cli.cmd_poll(args, store.connect(":memory:"), datetime.now(UTC)) == 1
+    assert "returned no songs" in caplog.text
 
 
 def test_poll_failure_is_reported(monkeypatch, tmp_path):
@@ -328,3 +337,25 @@ def test_poll_failure_is_reported(monkeypatch, tmp_path):
     monkeypatch.setattr(rock95, "fetch_recent", broken)
     args = cli.build_parser().parse_args(["poll"])
     assert cli.cmd_poll(args, store.connect(":memory:"), datetime.now(UTC)) == 1
+
+
+def test_polled_days_stay_open_for_late_polls(monkeypatch, tmp_path):
+    from radio_spotify import buffer
+
+    path = buffer.path_for("rock95")
+    t = int(datetime(2026, 12, 1, 22, tzinfo=TORONTO).timestamp())
+    buffer.merge(path, [Play(t, "A", "x")], now=t)
+    conn = store.connect(tmp_path / "t.db")
+    ingest = cli.build_parser().parse_args(["ingest", "--station", "rock95"])
+
+    cli.cmd_ingest(ingest, conn, datetime(2026, 12, 2, 9, 23, tzinfo=TORONTO))
+    assert "2026-12-01" not in store.fetched_days(conn, "rock95")  # not final yet
+
+    # A late poll adds the last song of Dec 1; the next day's run still picks it up
+    buffer.merge(path, [Play(t + 3600, "B", "y")], now=t + 7200)
+    cli.cmd_ingest(ingest, conn, datetime(2026, 12, 3, 9, 23, tzinfo=TORONTO))
+    rows = conn.execute("SELECT artist FROM plays WHERE station = 'rock95' ORDER BY played_at")
+    assert [r[0] for r in rows] == ["A", "B"]
+
+    cli.cmd_ingest(ingest, conn, datetime(2026, 12, 4, 9, 23, tzinfo=TORONTO))
+    assert "2026-12-01" in store.fetched_days(conn, "rock95")  # final after 2 days
