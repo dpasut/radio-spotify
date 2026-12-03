@@ -1,8 +1,9 @@
-name: Poll Rock 95
+name: Poll stations
 
-# Rock 95's feed only holds its last 50 songs (as little as ~3.5 hours), so collect them every
-# hour into a buffer (rock95.jsonl on the "data" release). The daily update reads whole days
-# from it. Hourly leaves room for a delayed or skipped scheduled run without losing songs.
+# For stations whose feed only shows recent songs; so far that's Rock 95, whose feed holds its
+# last 50 songs (as little as ~3.5 hours). Collect them every hour into a buffer (rock95.jsonl on
+# the "data" release); the daily update reads whole days from it. Hourly leaves room for a
+# delayed or skipped scheduled run without losing songs.
 on:
   schedule:
     - cron: "17 * * * *" # :17 past every hour
