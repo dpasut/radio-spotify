@@ -313,10 +313,19 @@ def test_poll_fills_the_buffer_and_ingest_reads_it(monkeypatch, tmp_path, caplog
 
 
 def test_poll_only_touches_polled_stations(monkeypatch, tmp_path):
+    from radio_spotify import rock95
 
+    monkeypatch.setattr(rock95, "fetch_recent", lambda session: [Play(1_800_000_000, "A", "x")])
     args = cli.build_parser().parse_args(["poll"])
     assert cli.cmd_poll(args, store.connect(":memory:"), datetime.now(UTC)) == 0
     assert [p.name for p in (tmp_path / "buffers").iterdir()] == ["rock95.jsonl"]
+
+
+def test_empty_feed_fails_the_poll(tmp_path, caplog):
+    # The no_network fixture makes fetch_recent return nothing
+    args = cli.build_parser().parse_args(["poll"])
+    assert cli.cmd_poll(args, store.connect(":memory:"), datetime.now(UTC)) == 1
+    assert "returned no songs" in caplog.text
 
 
 def test_poll_failure_is_reported(monkeypatch, tmp_path):

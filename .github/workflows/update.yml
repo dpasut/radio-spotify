@@ -16,22 +16,29 @@ permissions:
 
 jobs:
   update:
+    # Only master's code runs against the shared data release, even if started by hand elsewhere
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    # The token is only given to the steps that use gh, not to setup or the feed-parsing code
     env:
-      GH_TOKEN: ${{ github.token }}
       RADIO_DB_PATH: data.db
       RADIO_BUFFER_DIR: buffers
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false # nothing here pushes; don't leave the token in .git/config
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
           python-version: "3.12"
       - run: uv sync --frozen --no-dev
 
       # Any error other than "the release doesn't exist" fails here, rather than being mistaken
       # for a first run and starting over with an empty database.
       - name: Download database
+        env:
+          GH_TOKEN: ${{ github.token }}
         id: download
         run: |
           state=$(scripts/release_asset.sh status)
@@ -57,6 +64,8 @@ jobs:
       # one per week for 8 weeks, gzipped, on the data release.
       - name: Back up database
         if: env.HAD_RELEASE == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           scripts/release_asset.sh backup data.db daily 1
           scripts/release_asset.sh backup data.db weekly 8
@@ -75,6 +84,8 @@ jobs:
       # the run is still marked failed. Skipped on a first run, which only has a few days of data.
       - name: Update Spotify playlists
         if: ${{ !cancelled() && steps.download.outcome == 'success' && env.HAD_RELEASE == '1' }}
+        # Leaves time for the database upload before the job's own limit
+        timeout-minutes: 15
         env:
           SPOTIPY_CLIENT_ID: ${{ secrets.SPOTIPY_CLIENT_ID }}
           SPOTIPY_CLIENT_SECRET: ${{ secrets.SPOTIPY_CLIENT_SECRET }}
@@ -86,6 +97,8 @@ jobs:
       # Save new plays even if a feed or the Spotify step failed: some feeds only keep ~9 days.
       - name: Upload database
         if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           after=$(uv run --no-sync python scripts/play_count.py data.db)
           echo "plays: $PLAYS_BEFORE -> $after"
@@ -105,4 +118,6 @@ jobs:
       # Re-enabling the workflow through the API resets that timer, so it keeps running.
       - name: Keep the schedule alive
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/update.yml/enable"

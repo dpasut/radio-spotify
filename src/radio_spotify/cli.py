@@ -171,6 +171,10 @@ def cmd_poll(args, conn, now: datetime) -> int:
         try:
             before = buffer.load(path) or []
             recent = station.feed.fetch_recent(session)
+            if not recent:
+                # The feed always lists its last 50 songs, so nothing at all means its format
+                # changed or it's broken; fail rather than look like a quiet hour.
+                raise ValueError(f"{station.name}'s feed returned no songs")
             if before and recent:
                 newest_buffered = max(p.played_at for p in before)
                 oldest_seen = min(p.played_at for p in recent)

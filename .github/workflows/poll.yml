@@ -23,15 +23,20 @@ permissions:
 
 jobs:
   poll:
+    # Only master's code runs against the shared data release, even if started by hand elsewhere
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The token is only given to the steps that use gh, not to setup or the feed-parsing code
     env:
-      GH_TOKEN: ${{ github.token }}
       RADIO_BUFFER_DIR: buffers
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false # nothing here pushes; don't leave the token in .git/config
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
           python-version: "3.12"
       - run: uv sync --frozen --no-dev
 
@@ -40,6 +45,7 @@ jobs:
       # "Start a new buffer" checked.
       - name: Download buffer
         env:
+          GH_TOKEN: ${{ github.token }}
           START_NEW_BUFFER: ${{ inputs.start_new_buffer || false }}
         run: |
           mkdir -p buffers
@@ -60,10 +66,14 @@ jobs:
         run: uv run --no-sync radio-spotify poll
 
       - name: Upload buffer
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: scripts/release_asset.sh put buffers/rock95.jsonl
 
       # GitHub disables scheduled workflows in public repos after 60 days without commits.
       # Re-enabling the workflow through the API resets that timer.
       - name: Keep the schedule alive
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/poll.yml/enable"
