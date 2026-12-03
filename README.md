@@ -1,8 +1,8 @@
 # radio-spotify
 
 [![CI](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml/badge.svg)](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml)
-[![Update playlists](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml/badge.svg?event=schedule)](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml)
-[![Poll stations](https://github.com/dpasut/radio-spotify/actions/workflows/poll.yml/badge.svg?event=schedule)](https://github.com/dpasut/radio-spotify/actions/workflows/poll.yml)
+[![Update playlists](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml/badge.svg)](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml)
+[![Poll stations](https://github.com/dpasut/radio-spotify/actions/workflows/poll.yml/badge.svg)](https://github.com/dpasut/radio-spotify/actions/workflows/poll.yml)
 
 Spotify playlists of the songs Toronto-area radio stations play most, **102.1 the Edge**,
 **Indie88**, **Q107**, **Rock 95** and **CHUM 104.5**, rebuilt every day from each station's own
