@@ -75,8 +75,9 @@ STATIONS = {
             feed=rock95,
             lookback_days=14,
             retention="its last 50 songs, collected every hour",
-            # First full day the poll workflow collects; set when this is merged.
-            feed_start=date(2026, 12, 4),
+            # Nov 27 - Dec 2 were imported once from Online Radio Box (source 'onlineradiobox');
+            # polling took over from Dec 3.
+            feed_start=date(2026, 11, 27),
             polled=True,
         ),
     ]
