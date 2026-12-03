@@ -12,7 +12,6 @@ concurrency:
 
 permissions:
   contents: write # read/write the "data" release that stores data.db
-  actions: write # keepalive: re-enable this workflow (see the last step)
 
 jobs:
   update:
@@ -113,11 +112,3 @@ jobs:
             gh release create data data.db --prerelease --title "Play history database" \
               --notes "SQLite database of Toronto radio plays (102.1 the Edge, Indie88, Q107, Rock 95, CHUM 104.5), updated daily by the Update playlists workflow."
           fi
-
-      # GitHub disables scheduled workflows in public repos after 60 days without commits.
-      # Re-enabling the workflow through the API resets that timer, so it keeps running.
-      - name: Keep the schedule alive
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/update.yml/enable"

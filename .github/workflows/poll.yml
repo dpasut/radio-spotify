@@ -19,7 +19,6 @@ concurrency:
 
 permissions:
   contents: write # read/write the buffer on the "data" release
-  actions: write # keepalive: re-enable this workflow (see the last step)
 
 jobs:
   poll:
@@ -69,11 +68,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/release_asset.sh put buffers/rock95.jsonl
-
-      # GitHub disables scheduled workflows in public repos after 60 days without commits.
-      # Re-enabling the workflow through the API resets that timer.
-      - name: Keep the schedule alive
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/poll.yml/enable"

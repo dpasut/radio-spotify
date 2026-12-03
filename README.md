@@ -107,9 +107,8 @@ To change the playlist length, add a repository variable (not a secret) named `P
 Missing more than about 9 days loses the Edge's and Q107's plays for those days for good, because
 that's all those stations keep (Indie88 keeps about 30). For Rock 95, missing polls for more than
 about 3½ hours loses the songs in between; the poll log warns when that happens.
-GitHub pauses scheduled workflows in public repos after 60 days without commits. Both workflows
-avoid that by re-enabling themselves at the end of each run, which resets the timer. If it does get
-paused, re-enable it from the Actions tab.
+GitHub pauses scheduled workflows in public repos after 60 days without commits; if that happens,
+re-enable them from the Actions tab.
 
 ## Data
 
