@@ -3,7 +3,7 @@ name: Update playlists
 # Daily at 09:23 UTC (04:23 or 05:23 in Toronto), after the previous day's archive is published.
 on:
   schedule:
-    - cron: "23 9 * * *"
+    - cron: "23 9 * * *" # 09:23 UTC
   workflow_dispatch:
 
 concurrency:
