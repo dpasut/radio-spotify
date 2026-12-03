@@ -71,7 +71,7 @@ jobs:
 
       # Catch Rock 95's latest songs in case the last scheduled poll ran late. This copy of the
       # buffer is only used for this run; poll.yml keeps the one on the release.
-      - name: Poll Rock 95
+      - name: Poll stations
         if: env.HAD_RELEASE == '1'
         run: uv run --no-sync radio-spotify poll || echo "::warning::Couldn't poll Rock 95; using the buffer as it is"
 

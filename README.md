@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml/badge.svg)](https://github.com/dpasut/radio-spotify/actions/workflows/ci.yml)
 [![Update playlists](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml/badge.svg?event=schedule)](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml)
+[![Poll stations](https://github.com/dpasut/radio-spotify/actions/workflows/poll.yml/badge.svg?event=schedule)](https://github.com/dpasut/radio-spotify/actions/workflows/poll.yml)
 
 Spotify playlists of the songs Toronto-area radio stations play most, **102.1 the Edge**,
 **Indie88**, **Q107**, **Rock 95** and **CHUM 104.5**, rebuilt every day from each station's own
@@ -100,7 +101,7 @@ a fork:
 1. Run `radio-spotify auth` locally and copy the refresh token it prints.
 2. Add the repository secrets `SPOTIPY_CLIENT_ID`, `SPOTIPY_CLIENT_SECRET` and `SPOTIFY_REFRESH_TOKEN`.
 3. Start "Update playlists" once from the Actions tab. The first run creates the `data` release.
-   "Poll Rock 95" then starts on its own schedule.
+   "Poll stations" then starts on its own schedule.
 
 To change the playlist length, add a repository variable (not a secret) named `PLAYLIST_LENGTH`.
 
