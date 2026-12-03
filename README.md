@@ -25,7 +25,7 @@ All Time playlists will be linked here once they start:
   in January 2027.
 - **Top 100 on … of All Time**: every play since the current feeds started (in 2026: November 2
   for Indie88, November 22 for the Edge, November 24 for Q107, November 27 for Rock 95 and
-  November 28 for CHUM). It appears once a station has 90 days of history, in early 2027. The
+  CHUM). It appears once a station has 90 days of history, in early 2027. The
   2013–2018 history is in the year playlists and the database.
 
 ## How it works

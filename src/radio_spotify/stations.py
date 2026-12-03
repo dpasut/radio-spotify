@@ -87,7 +87,7 @@ STATIONS = {
             lookback_days=9,
             retention="about 7 days",
             # The first full day the iHeart history still had when this station was added
-            feed_start=date(2026, 11, 28),
+            feed_start=date(2026, 11, 27),
         ),
     ]
 }
