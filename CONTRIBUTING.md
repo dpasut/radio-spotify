@@ -20,10 +20,15 @@ JSONP. The existing stations are examples:
 |---|---|---|
 | 102.1 the Edge, Q107 | one JSONP file per day on S3: `CFNYFM_pl_YYYY-MM-DD.js` | about 9 days |
 | Indie88 | `indie88.com/api/v1/music/broadcastHistory?day=N` (N = days ago) | about 30 days |
+| CHUM 104.5 | iHeartRadio: `us.api.iheart.com/api/v3/live-meta/stream/6270/trackHistory` | about 7 days |
 
 **Corus stations** (102.1 the Edge, Q107 and others) all share one feed. Find the station's call
 sign on its music page, in URLs like `.../fm-playlist/results/CILQFM_pl.js`, then copy `q107.py`
 with that call sign and skip to step 3.
+
+**Bell Media stations** (CHUM 104.5 and others) use iHeartRadio. Find the station's iHeart id in
+its site's HTML (`"stationId":"6270"` on CHUM's), then copy `chum.py` with that id and skip to
+step 3.
 
 Before writing any code, check:
 - **Can you ask for a specific day?** A "last 20 songs" widget only works if something polls it

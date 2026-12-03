@@ -4,7 +4,8 @@
 [![Update playlists](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml/badge.svg?event=schedule)](https://github.com/dpasut/radio-spotify/actions/workflows/update.yml)
 
 Spotify playlists of the songs Toronto-area radio stations play most, **102.1 the Edge**,
-**Indie88**, **Q107** and **Rock 95**, rebuilt every day from each station's own play history.
+**Indie88**, **Q107**, **Rock 95** and **CHUM 104.5**, rebuilt every day from each station's own
+play history.
 
 ## The playlists
 
@@ -23,9 +24,9 @@ All Time playlists will be linked here once they start:
   previous year's playlist gets its final update too. The first is 2026 (from November), finished
   in January 2027.
 - **Top 100 on … of All Time**: every play since the current feeds started (in 2026: November 2
-  for Indie88, November 22 for the Edge, November 24 for Q107, November 27 for Rock 95). It
-  appears once a station has 90 days of history, in early 2027. The 2013–2018 history is in the
-  year playlists and the database.
+  for Indie88, November 22 for the Edge, November 24 for Q107, November 27 for Rock 95 and
+  November 28 for CHUM). It appears once a station has 90 days of history, in early 2027. The
+  2013–2018 history is in the year playlists and the database.
 
 ## How it works
 
@@ -35,6 +36,8 @@ All Time playlists will be linked here once they start:
      keep about 9 days.
    - indie88.com's "Recently Played" page has an API with about 30 days. Ads and station IDs that
      show up in it are filtered out.
+   - chum1045.com's "Recently Played" page loads from iHeartRadio's public track-history API,
+     which keeps about a week.
    - Rock 95's player feed only holds its last 50 songs (as little as 3½ hours), so a second
      workflow, [`poll.yml`](.github/workflows/poll.yml), reads it every hour into a buffer file on the
      `data` release, and the daily run takes whole days from there.

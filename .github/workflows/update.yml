@@ -111,7 +111,7 @@ jobs:
           else
             # Fails (rather than overwriting) if the release exists but couldn't be read earlier.
             gh release create data data.db --prerelease --title "Play history database" \
-              --notes "SQLite database of Toronto radio plays (102.1 the Edge, Indie88, Q107, Rock 95), updated daily by the Update playlists workflow."
+              --notes "SQLite database of Toronto radio plays (102.1 the Edge, Indie88, Q107, Rock 95, CHUM 104.5), updated daily by the Update playlists workflow."
           fi
 
       # GitHub disables scheduled workflows in public repos after 60 days without commits.

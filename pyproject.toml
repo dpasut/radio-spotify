@@ -1,7 +1,7 @@
 [project]
 name = "radio-spotify"
 version = "1.0.0"
-description = "Spotify playlists of the most-played songs on Toronto radio (102.1 the Edge, Indie88, Q107, Rock 95)"
+description = "Spotify playlists of the most-played songs on Toronto radio (102.1 the Edge, Indie88, Q107, Rock 95, CHUM 104.5)"
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "Daniel Pasut" }]
