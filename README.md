@@ -121,7 +121,7 @@ weeks). To restore one, download it, `gunzip` it, and upload it to the release a
 sqlite3 data.db "SELECT artist, song, count(*) FROM plays WHERE station = 'edge' GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 10"
 ```
 
-The history has two parts:
+The history comes from three places:
 - **The original version (2013–2018):** about 88,600 Edge plays from December 2016 to January
   2018, and about 549,000 Indie88 plays from August 2013 to January 2018. These are marked
   `source = 'legacy'`. The Edge's times can be off by up to a day, because of a date-parsing bug
