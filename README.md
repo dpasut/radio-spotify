@@ -127,6 +127,9 @@ The history has two parts:
   `source = 'legacy'`. The Edge's times can be off by up to a day, because of a date-parsing bug
   in that version; song counts are unaffected.
 - **This version:** from November 2026.
+- **Rock 95, Nov 27 – Dec 2, 2026:** about 1,470 plays imported once from
+  [Online Radio Box](https://onlineradiobox.com/ca/cfjb/playlist/), to cover the days before
+  polling started. They're marked `source = 'onlineradiobox'`.
 
 The Python 2 code is preserved at the [`legacy-python2`](../../tree/legacy-python2) tag.
 
