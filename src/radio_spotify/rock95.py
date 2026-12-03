@@ -1,8 +1,9 @@
 """Rock 95 (CFJB-FM, Barrie).
 
 rock95.com's player loads https://xml.leanplayer.com/CFJBFM/history.xml from Leanstream, its
-streaming provider. It only holds the last 50 songs (about 5 hours), with unix timestamps, so
-the "poll" workflow reads it every 2 hours into a buffer (see buffer.py), and fetch_day reads
+streaming provider. It only holds the last 50 songs (3.5 to 12 hours, depending on the time of
+day), with unix timestamps, so the "poll" workflow reads it every hour into a buffer (see
+buffer.py), and fetch_day reads
 whole days from that buffer.
 """
 

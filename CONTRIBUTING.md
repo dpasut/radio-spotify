@@ -169,16 +169,18 @@ Look for leftover ads or station IDs near the top of the ranking. If you have Sp
 
 ## Stations that only show recent songs
 
-Rock 95's feed (`rock95.py`) only holds its last 50 songs, about 5 hours. Stations like that
+Rock 95's feed (`rock95.py`) only holds its last 50 songs, 3½ to 12 hours. Stations like that
 are polled instead:
 
 - The feed module has `fetch_recent(session) -> list[Play]`, which returns whatever the feed
   shows now, and a `fetch_day` that reads one day from the station's buffer with `buffer.load`.
 - Its `Station` entry sets `polled=True`.
-- `radio-spotify poll` (run every 2 hours by `.github/workflows/poll.yml`) adds new songs to
+- `radio-spotify poll` (run every hour by `.github/workflows/poll.yml`) adds new songs to
   `buffers/<key>.jsonl`, kept for 14 days. The poll workflow keeps that file as `<key>.jsonl`
   on the `data` release, and the daily update downloads it before ingesting. Both workflows
   only handle `rock95.jsonl` so far, so add your station's file to them.
+- Ingest keeps a polled station's day open for 2 days instead of 3 hours, so songs that a late
+  poll adds to yesterday still get stored.
 - The poll interval has to be comfortably shorter than what the feed holds, so a delayed or
   skipped scheduled run doesn't lose songs.
 

@@ -15,6 +15,9 @@ from .stations import STATIONS, Station
 log = logging.getLogger("radio_spotify")
 
 FINAL_AFTER = timedelta(hours=3)  # a day's history is complete soon after midnight
+# Polled stations' days stay open longer: a late poll can still add songs from yesterday, and
+# re-reading a day from the buffer is harmless (plays are only stored once).
+POLLED_FINAL_AFTER = timedelta(days=2)
 REPO_URL = "github.com/dpasut/radio-spotify"
 FAR_FUTURE = 2**62
 # "All Time" waits until a station has this much history; before that it would be almost the
@@ -132,7 +135,8 @@ def ingest_station(conn, session, station: Station, now: datetime) -> None:
         if plays:
             oldest_available = day
             midnight_after = station.midnight(day + timedelta(days=1))
-            if now >= midnight_after + FINAL_AFTER:  # empty days get re-checked
+            settle = POLLED_FINAL_AFTER if station.polled else FINAL_AFTER
+            if now >= midnight_after + settle:  # empty days get re-checked
                 store.mark_fetched(conn, station.key, day.isoformat(), len(plays))
         log.info("%s %s: %d plays (%d new)", station.key, day, len(plays), n)
 

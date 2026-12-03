@@ -74,7 +74,7 @@ STATIONS = {
             name="Rock 95",
             feed=rock95,
             lookback_days=14,
-            retention="about 5 hours, collected every 2 hours",
+            retention="its last 50 songs, collected every hour",
             # First full day the poll workflow collects; set when this is merged.
             feed_start=date(2026, 12, 4),
             polled=True,
