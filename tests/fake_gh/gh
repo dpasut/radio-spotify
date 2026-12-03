@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Fake `gh` for testing scripts/release_asset.sh: the release's assets are files named
+<id>__<name> in $FAKE/assets. FAKE_FAIL=api|api-get|upload|rename simulates errors, and
+FAKE_NO_RELEASE=1 makes the release 404."""
+import json, os, sys, shutil, glob, fnmatch
+fake = os.environ["FAKE"]; adir = os.path.join(fake, "assets")
+a = sys.argv[1:]
+log = open(os.path.join(fake, "calls.log"), "a"); log.write(" ".join(a) + "\n"); log.close()
+def assets():
+    out = []
+    for p in sorted(glob.glob(adir + "/*__*")):
+        i, n = os.path.basename(p).split("__", 1); out.append({"id": int(i), "name": n, "path": p})
+    return out
+def next_id():
+    return max([x["id"] for x in assets()] + [100]) + 1
+fail = os.environ.get("FAKE_FAIL", "")
+if a[0] == "api":
+    method = "GET"; args = a[1:]
+    if args[0] == "-X": method, args = args[1], args[2:]
+    path = args[0]
+    if fail == "api" or (fail == "api-get" and method == "GET"):
+        print("HTTP 502: Bad Gateway", file=sys.stderr); sys.exit(1)
+    if path.endswith("/releases/tags/data"):
+        if os.environ.get("FAKE_NO_RELEASE"):
+            print("gh: Not Found (HTTP 404)", file=sys.stderr); sys.exit(1)
+        if "--jq" in args: print(1); sys.exit(0)
+        print(json.dumps({"id": 1, "assets": [{"id": x["id"], "name": x["name"]} for x in assets()]})); sys.exit(0)
+    aid = int(path.rsplit("/", 1)[1]); match = [x for x in assets() if x["id"] == aid]
+    if not match: print("HTTP 404", file=sys.stderr); sys.exit(1)
+    if method == "DELETE": os.remove(match[0]["path"]); sys.exit(0)
+    if method == "PATCH":
+        new = args[args.index("-f") + 1].split("=", 1)[1]
+        if fail == "rename": print("HTTP 500 rename", file=sys.stderr); sys.exit(1)
+        os.rename(match[0]["path"], os.path.join(adir, f"{aid}__{new}")); sys.exit(0)
+elif a[0] == "release" and a[1] == "download":
+    pat = a[a.index("--pattern") + 1]; d = a[a.index("--dir") + 1]
+    m = [x for x in assets() if fnmatch.fnmatch(x["name"], pat)]
+    if not m: print("no assets match", file=sys.stderr); sys.exit(1)
+    os.makedirs(d, exist_ok=True); shutil.copy(m[0]["path"], os.path.join(d, m[0]["name"])); sys.exit(0)
+elif a[0] == "release" and a[1] == "upload":
+    f = a[-1]; n = os.path.basename(f)
+    if fail == "upload": print("HTTP 400: Bad Content-Length", file=sys.stderr); sys.exit(1)
+    for x in assets():
+        if x["name"] == n:
+            if "--clobber" in a: os.remove(x["path"])
+            else: print("asset exists", file=sys.stderr); sys.exit(1)
+    shutil.copy(f, os.path.join(adir, f"{next_id()}__{n}")); sys.exit(0)
+print("unhandled", a, file=sys.stderr); sys.exit(9)

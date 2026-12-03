@@ -113,6 +113,10 @@ paused, re-enable it from the Actions tab.
 - `fetched_days`: days already fetched.
 - `track_cache`: Spotify search results.
 
+Before each daily run, the workflow saves a gzipped copy of the database on the `data` release:
+`data-YYYY-MM-DD.db.gz` (only the latest is kept) and `data-YYYY-Www.db.gz` (one per week, for 8
+weeks). To restore one, download it, `gunzip` it, and upload it to the release as `data.db`.
+
 ```sh
 sqlite3 data.db "SELECT artist, song, count(*) FROM plays WHERE station = 'edge' GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 10"
 ```

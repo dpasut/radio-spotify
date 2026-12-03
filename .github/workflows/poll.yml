@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: "17 */2 * * *" # :17 past every even hour, UTC
   workflow_dispatch:
+    inputs:
+      start_new_buffer:
+        description: Start a new, empty buffer if rock95.jsonl is missing from the data release
+        type: boolean
+        default: false
 
 concurrency:
   group: poll-buffers
@@ -29,23 +34,32 @@ jobs:
           python-version: "3.12"
       - run: uv sync --frozen --no-dev
 
+      # A missing buffer is an error, not a fresh start, so a lost file is noticed instead of
+      # being silently replaced. To start over on purpose, run this manually with
+      # "Start a new buffer" checked.
       - name: Download buffer
+        env:
+          START_NEW_BUFFER: ${{ inputs.start_new_buffer || false }}
         run: |
           mkdir -p buffers
-          # If listing the assets fails, stop here rather than start an empty buffer that
-          # would then replace the real one.
-          assets=$(gh release view data --json assets --jq '.assets[].name')
-          if echo "$assets" | grep -qx rock95.jsonl; then
-            gh release download data --pattern rock95.jsonl --dir buffers
-          else
-            echo "::notice::No Rock 95 buffer yet; starting a new one"
+          rc=0
+          scripts/release_asset.sh get rock95.jsonl buffers || rc=$?
+          if [ "$rc" = 3 ]; then
+            if [ "$START_NEW_BUFFER" = true ]; then
+              echo "::notice::Starting a new Rock 95 buffer"
+            else
+              echo "::error::rock95.jsonl is missing from the data release. To start a new one, run this workflow manually with 'Start a new buffer' checked."
+              exit 1
+            fi
+          elif [ "$rc" != 0 ]; then
+            exit "$rc"
           fi
 
       - name: Poll
         run: uv run --no-sync radio-spotify poll
 
       - name: Upload buffer
-        run: gh release upload data buffers/rock95.jsonl --clobber
+        run: scripts/release_asset.sh put buffers/rock95.jsonl
 
       # GitHub disables scheduled workflows in public repos after 60 days without commits.
       # Re-enabling the workflow through the API resets that timer.

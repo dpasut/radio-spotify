@@ -29,28 +29,46 @@ jobs:
           python-version: "3.12"
       - run: uv sync --frozen --no-dev
 
+      # Any error other than "the release doesn't exist" fails here, rather than being mistaken
+      # for a first run and starting over with an empty database.
       - name: Download database
         id: download
         run: |
-          if gh release view data > /dev/null 2>&1; then
-            gh release download data --pattern data.db
+          state=$(scripts/release_asset.sh status)
+          if [ "$state" = present ]; then
+            scripts/release_asset.sh get data.db .
             echo "HAD_RELEASE=1" >> "$GITHUB_ENV"
-            # Plays collected every 2 hours by poll.yml, for feeds that only show recent songs
-            assets=$(gh release view data --json assets --jq '.assets[].name')
-            if echo "$assets" | grep -qx rock95.jsonl; then
-              gh release download data --pattern rock95.jsonl --dir buffers
+            # Plays collected by poll.yml, for feeds that only show recent songs
+            rc=0
+            scripts/release_asset.sh get rock95.jsonl buffers || rc=$?
+            if [ "$rc" = 3 ]; then
+              echo "::warning::No rock95.jsonl on the data release; Rock 95 gets no new plays"
+            elif [ "$rc" != 0 ]; then
+              exit "$rc"
             fi
           else
-            echo "::notice::No 'data' release yet; starting a new database"
+            echo "::notice::No 'data' release yet; starting a new database. Playlists aren't synced on this run."
             echo "HAD_RELEASE=0" >> "$GITHUB_ENV"
           fi
-          echo "PLAYS_BEFORE=$(uv run --no-sync python scripts/play_count.py data.db)" >> "$GITHUB_ENV"
+          before=$(uv run --no-sync python scripts/play_count.py data.db)
+          echo "PLAYS_BEFORE=$before" >> "$GITHUB_ENV"
+
+      # Copies of the database as it was before this run: today's (yesterday's is deleted) and
+      # one per week for 8 weeks, gzipped, on the data release.
+      - name: Back up database
+        if: env.HAD_RELEASE == '1'
+        run: |
+          scripts/release_asset.sh backup data.db daily 1
+          scripts/release_asset.sh backup data.db weekly 8
 
       - name: Fetch play history
         id: ingest
         run: uv run --no-sync radio-spotify ingest
 
+      # Runs even if one station's feed failed, so the other stations' playlists stay current;
+      # the run is still marked failed. Skipped on a first run, which only has a few days of data.
       - name: Update Spotify playlists
+        if: ${{ !cancelled() && steps.download.outcome == 'success' && env.HAD_RELEASE == '1' }}
         env:
           SPOTIPY_CLIENT_ID: ${{ secrets.SPOTIPY_CLIENT_ID }}
           SPOTIPY_CLIENT_SECRET: ${{ secrets.SPOTIPY_CLIENT_SECRET }}
@@ -61,7 +79,7 @@ jobs:
 
       # Save new plays even if a feed or the Spotify step failed: some feeds only keep ~9 days.
       - name: Upload database
-        if: always() && steps.download.outcome == 'success'
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
         run: |
           after=$(uv run --no-sync python scripts/play_count.py data.db)
           echo "plays: $PLAYS_BEFORE -> $after"
@@ -70,7 +88,7 @@ jobs:
             exit 1
           fi
           if [ "$HAD_RELEASE" = 1 ]; then
-            gh release upload data data.db --clobber
+            scripts/release_asset.sh put data.db
           else
             # Fails (rather than overwriting) if the release exists but couldn't be read earlier.
             gh release create data data.db --prerelease --title "Play history database" \
