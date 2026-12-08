@@ -60,7 +60,10 @@ $ radio-spotify rank -n 3
 ```
 
 `rank` adds up plays across all stations by default. `--station edge` or `--station indie` shows
-one station's chart, and `--window year` or `--window all` changes the time range.
+one station's chart, and `--window` changes the time range:
+`week` (the last 7 complete days, the default), `year` (add `--year 2017` for another year),
+`all-time` (since each station's start date, like the All Time playlists) or `everything`
+(every play in the database, including the 2013–2018 history).
 
 ## Quick start
 

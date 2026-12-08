@@ -364,3 +364,29 @@ def test_polled_days_stay_open_for_late_polls(monkeypatch, tmp_path):
 def test_rock95_all_time_includes_the_imported_week():
     start, _ = cli.playlists(datetime(2027, 3, 1, tzinfo=TORONTO), [], STATIONS["rock95"])[-1][2]
     assert datetime.fromtimestamp(start, TORONTO) == datetime(2026, 11, 27, tzinfo=TORONTO)
+
+
+@pytest.mark.parametrize(
+    ("window", "expected"),
+    [
+        ("week", ["new"]),
+        ("all-time", ["new", "since start"]),
+        ("all", ["new", "since start"]),  # older name for all-time
+        ("everything", ["new", "since start", "legacy"]),
+    ],
+)
+def test_rank_windows(capsys, tmp_path, window, expected):
+    conn = store.connect(tmp_path / "t.db")
+    store.add_plays(
+        conn,
+        "indie",
+        [
+            Play(int(datetime(2026, 12, 6, 12, tzinfo=TORONTO).timestamp()), "A", "new"),
+            Play(int(datetime(2026, 11, 10, 12, tzinfo=TORONTO).timestamp()), "A", "since start"),
+        ],
+    )
+    store.add_plays(conn, "indie", [Play(1_500_000_000, "A", "legacy")], source="legacy")
+    args = cli.build_parser().parse_args(["rank", "--station", "indie", "--window", window])
+    cli.cmd_rank(args, conn, datetime(2026, 12, 8, 12, tzinfo=TORONTO))
+    out = capsys.readouterr().out
+    assert sorted(line.split(" - ", 1)[1] for line in out.splitlines()) == sorted(expected)
