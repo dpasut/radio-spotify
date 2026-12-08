@@ -9,6 +9,7 @@ import sqlite3
 import time
 import unicodedata
 from collections.abc import Iterable
+from difflib import SequenceMatcher
 from typing import Any, Protocol
 
 import spotipy
@@ -117,7 +118,11 @@ _LETTERS = str.maketrans(
 
 
 def _norm(s: str) -> str:
-    """'Florence + The Machine' and 'FLORENCE AND THE MACHINE' -> 'florence and the machine'."""
+    """'Florence + The Machine' and 'FLORENCE AND THE MACHINE' -> 'florence and the machine'.
+
+    Apostrophes are dropped rather than spaced out, so "DEXY'S" matches "Dexys".
+    """
+    s = re.sub(r"['\u2019\u2018`]", "", s)
     s = unicodedata.normalize("NFKD", s.translate(_LETTERS)).encode("ascii", "ignore").decode()
     s = re.sub(r"\s*[&+]\s*", " and ", s.lower())
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
@@ -129,6 +134,25 @@ def _artist_matches(wanted: str, track: dict) -> bool:
     return any(n and (n == w or n in w or w in n) for n in names)
 
 
+# Stations misspell names ("NOAH KAHN", "Ozzy Osborne"). A name this similar counts as the same
+# artist, but only when the song title matches too, so a near miss can't pick another band.
+ARTIST_TYPO_RATIO = 0.9
+
+
+def _artist_nearly_matches(wanted: str, track: dict) -> bool:
+    w = _norm(wanted)
+    return any(
+        SequenceMatcher(None, w, _norm(a["name"])).ratio() >= ARTIST_TYPO_RATIO
+        for a in track.get("artists", [])
+    )
+
+
+def _title_matches(wanted: str, track: dict) -> bool:
+    """Same song title, ignoring version labels ("- Remastered 2011", "(Live)")."""
+    name = re.sub(r"\s-\s.*$", "", track.get("name") or "")
+    return _norm(_BRACKETS.sub("", name)) == _norm(wanted)
+
+
 # Versions to pass over when another is available: "Song - Live at Wembley", "Song (Demo)",
 # "Song - Re-Recorded", or anything from an album like "Live at the BBC" or "MTV Unplugged".
 # Remasters are fine. Only version labels count, so "Live and Let Die" and Hole's
@@ -137,7 +161,7 @@ _UNWANTED_LABEL = re.compile(r"(?i)\b(?:live|demo|re-?record(?:ed|ing)?|rehearsa
 _LIVE_ALBUM = re.compile(r"(?i)\blive (?:at|in|from|on)\b|[(\[]live[)\]]|\bunplugged\b")
 
 # Bump when the search rules change, so cached results from the old rules get searched again.
-SEARCH_VERSION = 2
+SEARCH_VERSION = 3  # 2: prefer studio versions; 3: apostrophes and typos in artist names
 
 
 def is_unwanted_version(track: dict) -> bool:
@@ -154,15 +178,24 @@ def search_track(sp: SpotifyClient, artist: str, song: str) -> str | None:
     versions unless they're all there is.
     """
     a, t = clean_artist(artist).replace('"', ""), clean_title(song).replace('"', "")
-    queries = [f'track:"{t}" artist:"{a}"', f"{a} {t}"]
+    # (query, title-only?). The title-only search is a last resort for misspelled artists that
+    # the other two can't find; from it, only results with the same title count.
+    queries = [(f'track:"{t}" artist:"{a}"', False), (f"{a} {t}", False), (f'track:"{t}"', True)]
     fallback = None
-    for q in queries:
+    for q, title_only in queries:
+        if title_only and fallback:
+            break
         items = sp.search(q, limit=10, type="track")["tracks"]["items"]
         for track in items:
-            if track and _artist_matches(a, track):
-                if not is_unwanted_version(track):
-                    return track["id"]
-                fallback = fallback or track["id"]
+            if not track:
+                continue
+            same_title = _title_matches(t, track)
+            artist_ok = _artist_matches(a, track) and (same_title or not title_only)
+            if not artist_ok and not (same_title and _artist_nearly_matches(a, track)):
+                continue
+            if not is_unwanted_version(track):
+                return track["id"]
+            fallback = fallback or track["id"]
     return fallback
 
 
