@@ -158,7 +158,9 @@ def rank_window(args, station: Station, now: datetime) -> tuple[int, int]:
         return week_window(now, station)
     if args.window == "year":
         return year_window(args.year or station.local_date(now).year, station)
-    return (station.all_time_start, FAR_FUTURE)
+    if args.window == "everything":
+        return (0, FAR_FUTURE)
+    return (station.all_time_start, FAR_FUTURE)  # all-time (or its old name, all)
 
 
 def cmd_poll(args, conn, now: datetime) -> int:
@@ -340,7 +342,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     r = sub.add_parser("rank", help="print the most-played songs (no Spotify needed)")
     add_station_filter(r)
-    r.add_argument("--window", choices=["week", "year", "all"], default="week")
+    r.add_argument(
+        "--window",
+        choices=["week", "year", "all-time", "everything", "all"],
+        default="week",
+        help="week: the last 7 complete days (default); year: a calendar year (--year); "
+        "all-time: since each station's start date, like the All Time playlists; "
+        "everything: every play in the database, including 2013-2018 "
+        "(all is an older name for all-time)",
+    )
     r.add_argument("--year", type=int, help="year for --window year (default: this year)")
     r.add_argument("-n", type=int, default=25, help="how many songs to show")
 
