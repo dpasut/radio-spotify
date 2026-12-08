@@ -131,7 +131,7 @@ def test_resolve_tracks_retries_old_misses(monkeypatch):
     assert sp.searches == []
     monkeypatch.setattr(time, "time", lambda: 10**10)
     spotify.resolve_tracks(sp, conn, [("Missing", "song")], cache=cache)
-    assert len(sp.searches) == 2
+    assert len(sp.searches) == 3  # field search, plain search, title-only search
 
 
 def test_resolve_tracks_stops_at_want():
@@ -207,6 +207,9 @@ def test_ci_auth_uses_refresh_token_without_prompting(monkeypatch):
         ("Mumford & Sons", "Mumford & Sons"),
         ("LOLO", "LØLØ"),
         ("SIGUR ROS", "Sigur Rós"),
+        ("DEXY'S MIDNIGHT RUNNERS", "Dexys Midnight Runners"),
+        ("Guns N’ Roses", "Guns N' Roses"),
+        ("GUNS N ROSES", "Guns N' Roses"),
         ("BEYONCE", "Beyoncé"),
     ],
 )
@@ -303,3 +306,51 @@ def test_results_from_older_search_rules_are_redone():
     sp = FakeSpotify({'track:"Song" artist:"Queen"': [version("Song")]})
     assert spotify.resolve_tracks(sp, conn, [("Queen", "Song")]) == ["Song"]
     assert store.load_track_cache(conn)[("Queen", "Song")][2] == spotify.SEARCH_VERSION
+
+
+def by(artist, name):
+    return {
+        "id": f"{artist}/{name}",
+        "name": name,
+        "artists": [{"name": artist}],
+        "album": {"name": "Album"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("station_artist", "spotify_artist", "song"),
+    [
+        ("NOAH KAHN", "Noah Kahan", "THE GREAT DIVIDE"),
+        ("Ozzy Osborne", "Ozzy Osbourne", "Crazy Train"),
+        ("The Lazy's", "The Lazys", "Too Tough To Die"),
+    ],
+)
+def test_misspelled_artists_match_when_the_title_does(station_artist, spotify_artist, song):
+    # Found by the plain search
+    sp = FakeSpotify({f"{station_artist} {song}": [by(spotify_artist, song.title())]})
+    assert spotify.search_track(sp, station_artist, song) == f"{spotify_artist}/{song.title()}"
+    # Or only by the title-only search
+    sp = FakeSpotify({f'track:"{song}"': [by("Someone Else", song), by(spotify_artist, song)]})
+    assert spotify.search_track(sp, station_artist, song) == f"{spotify_artist}/{song}"
+
+
+def test_near_artist_with_a_different_title_is_rejected():
+    sp = FakeSpotify({"Ozzy Osborne Crazy Train": [by("Ozzy Osbourne", "Mr. Crowley")]})
+    assert spotify.search_track(sp, "Ozzy Osborne", "Crazy Train") is None
+
+
+def test_title_only_search_needs_the_title_too():
+    # "X" is contained in lots of names; from a title-only search that isn't enough
+    sp = FakeSpotify({'track:"Los Angeles"': [by("Xavier Rudd", "Follow the Sun")]})
+    assert spotify.search_track(sp, "X", "Los Angeles") is None
+
+
+def test_title_only_search_skipped_once_something_matched():
+    sp = FakeSpotify({'track:"Song" artist:"Queen"': [version("Song - Live")]})
+    assert spotify.search_track(sp, "Queen", "Song") == "Song - Live"
+    assert len(sp.searches) == 2
+
+
+def test_unrelated_artists_are_not_near_matches():
+    assert not spotify._artist_nearly_matches("Bush", by("Busy", "x"))
+    assert not spotify._artist_nearly_matches("Noah Kahan", by("Noah Cyrus", "x"))
