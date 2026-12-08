@@ -126,3 +126,17 @@ def test_rank_merges_case_variants():
     assert store.rank(conn, "edge", 0, 10, now=0) == [
         store.Ranked("Arkells", "Knocking At The Door", 2)
     ]
+
+
+def test_old_track_cache_gets_the_search_version_column(tmp_path):
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as c:
+        c.execute(
+            "CREATE TABLE track_cache (artist TEXT NOT NULL, song TEXT NOT NULL,"
+            " spotify_id TEXT, searched_at INTEGER NOT NULL, PRIMARY KEY (artist, song))"
+        )
+        c.execute("INSERT INTO track_cache VALUES ('A', 'x', 'id1', 1)")
+    c.close()
+    conn = store.connect(path)
+    assert store.load_track_cache(conn) == {("A", "x"): ("id1", 1, 1)}
+    store.connect(path)  # connecting again doesn't try to add the column twice

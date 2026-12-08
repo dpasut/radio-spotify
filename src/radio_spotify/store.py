@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS track_cache (
     song        TEXT    NOT NULL,
     spotify_id  TEXT,
     searched_at INTEGER NOT NULL,
+    search_version INTEGER NOT NULL DEFAULT 1,  -- results from older search rules are redone
     PRIMARY KEY (artist, song)
 );
 """
@@ -50,6 +51,12 @@ CREATE TABLE IF NOT EXISTS track_cache (
 def connect(path: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.executescript(SCHEMA)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(track_cache)")}
+    if "search_version" not in columns:  # databases from before 1.2
+        with conn:
+            conn.execute(
+                "ALTER TABLE track_cache ADD COLUMN search_version INTEGER NOT NULL DEFAULT 1"
+            )
     return conn
 
 
@@ -160,16 +167,24 @@ def combine(
 # --- Spotify search cache -------------------------------------------------
 
 
-def load_track_cache(conn: sqlite3.Connection) -> dict[tuple[str, str], tuple[str | None, int]]:
-    rows = conn.execute("SELECT artist, song, spotify_id, searched_at FROM track_cache")
-    return {(a, s): (sid, at) for a, s, sid, at in rows}
+def load_track_cache(
+    conn: sqlite3.Connection,
+) -> dict[tuple[str, str], tuple[str | None, int, int]]:
+    """(artist, song) -> (spotify_id or None, searched_at, search_version)."""
+    rows = conn.execute(
+        "SELECT artist, song, spotify_id, searched_at, search_version FROM track_cache"
+    )
+    return {(a, s): (sid, at, version) for a, s, sid, at, version in rows}
 
 
-def save_track(conn: sqlite3.Connection, artist: str, song: str, spotify_id: str | None) -> None:
+def save_track(
+    conn: sqlite3.Connection, artist: str, song: str, spotify_id: str | None, version: int = 1
+) -> None:
     with conn:
         conn.execute(
-            "INSERT OR REPLACE INTO track_cache VALUES (?, ?, ?, ?)",
-            (artist, song, spotify_id, int(time.time())),
+            "INSERT OR REPLACE INTO track_cache"
+            " (artist, song, spotify_id, searched_at, search_version) VALUES (?, ?, ?, ?, ?)",
+            (artist, song, spotify_id, int(time.time()), version),
         )
 
 

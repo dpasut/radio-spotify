@@ -129,16 +129,41 @@ def _artist_matches(wanted: str, track: dict) -> bool:
     return any(n and (n == w or n in w or w in n) for n in names)
 
 
+# Versions to pass over when another is available: "Song - Live at Wembley", "Song (Demo)",
+# "Song - Re-Recorded", or anything from an album like "Live at the BBC" or "MTV Unplugged".
+# Remasters are fine. Only version labels count, so "Live and Let Die" and Hole's
+# "Live Through This" aren't affected.
+_UNWANTED_LABEL = re.compile(r"(?i)\b(?:live|demo|re-?record(?:ed|ing)?|rehearsal)\b")
+_LIVE_ALBUM = re.compile(r"(?i)\blive (?:at|in|from|on)\b|[(\[]live[)\]]|\bunplugged\b")
+
+# Bump when the search rules change, so cached results from the old rules get searched again.
+SEARCH_VERSION = 2
+
+
+def is_unwanted_version(track: dict) -> bool:
+    name = track.get("name") or ""
+    labels = re.findall(r"\s-\s(.+)$", name) + re.findall(r"[(\[]([^)\]]*)[)\]]", name)
+    album = (track.get("album") or {}).get("name") or ""
+    return any(_UNWANTED_LABEL.search(label) for label in labels) or bool(_LIVE_ALBUM.search(album))
+
+
 def search_track(sp: SpotifyClient, artist: str, song: str) -> str | None:
-    """Best-effort Spotify track id for a station's (artist, song), or None."""
+    """Best-effort Spotify track id for a station's (artist, song), or None.
+
+    Takes the first result by the right artist, passing over live, demo and re-recorded
+    versions unless they're all there is.
+    """
     a, t = clean_artist(artist).replace('"', ""), clean_title(song).replace('"', "")
     queries = [f'track:"{t}" artist:"{a}"', f"{a} {t}"]
+    fallback = None
     for q in queries:
-        items = sp.search(q, limit=5, type="track")["tracks"]["items"]
+        items = sp.search(q, limit=10, type="track")["tracks"]["items"]
         for track in items:
             if track and _artist_matches(a, track):
-                return track["id"]
-    return None
+                if not is_unwanted_version(track):
+                    return track["id"]
+                fallback = fallback or track["id"]
+    return fallback
 
 
 def resolve_tracks(
@@ -163,12 +188,12 @@ def resolve_tracks(
             break
         stats["checked"] += 1
         hit = cache.get((artist, song))
-        if hit and (hit[0] or now - hit[1] < MISS_RETRY_SECONDS):
+        if hit and hit[2] >= SEARCH_VERSION and (hit[0] or now - hit[1] < MISS_RETRY_SECONDS):
             sid = hit[0]
         else:
             sid = search_track(sp, artist, song)
-            store.save_track(conn, artist, song, sid)
-            cache[(artist, song)] = (sid, int(now))
+            store.save_track(conn, artist, song, sid, SEARCH_VERSION)
+            cache[(artist, song)] = (sid, int(now), SEARCH_VERSION)
             if sid is None:
                 log.info("no Spotify match for %s - %s", artist, song)
         if sid is None:

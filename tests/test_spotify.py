@@ -106,7 +106,7 @@ def test_search_rejects_wrong_artist():
 
 def test_resolve_tracks_uses_cache_dedupes_and_caches_misses():
     conn = store.connect(":memory:")
-    store.save_track(conn, "Cached", "song", "cached-id")
+    store.save_track(conn, "Cached", "song", "cached-id", spotify.SEARCH_VERSION)
     sp = FakeSpotify({'track:"x" artist:"A"': [track("a-id", "A")]})
     songs = [("Cached", "song"), ("A", "x"), ("A", "x (Live)"), ("Missing", "song")]
     sp.search_results['track:"x" artist:"A"'] = [track("a-id", "A")]
@@ -124,7 +124,7 @@ def test_resolve_tracks_uses_cache_dedupes_and_caches_misses():
 
 def test_resolve_tracks_retries_old_misses(monkeypatch):
     conn = store.connect(":memory:")
-    store.save_track(conn, "Missing", "song", None)
+    store.save_track(conn, "Missing", "song", None, spotify.SEARCH_VERSION)
     sp = FakeSpotify()
     cache = store.load_track_cache(conn)
     spotify.resolve_tracks(sp, conn, [("Missing", "song")], cache=cache)
@@ -137,7 +137,7 @@ def test_resolve_tracks_retries_old_misses(monkeypatch):
 def test_resolve_tracks_stops_at_want():
     conn = store.connect(":memory:")
     for i in range(10):
-        store.save_track(conn, f"a{i}", "s", f"id{i}")
+        store.save_track(conn, f"a{i}", "s", f"id{i}", spotify.SEARCH_VERSION)
     sp = FakeSpotify()
     assert spotify.resolve_tracks(sp, conn, [(f"a{i}", "s") for i in range(10)], want=3) == [
         "id0",
@@ -239,3 +239,67 @@ def test_real_client_fits_the_protocol(monkeypatch):
     monkeypatch.setenv("SPOTIPY_CLIENT_SECRET", "secret")
     client: spotify.SpotifyClient = spotify.make_client(spotify.make_auth())
     assert client is not None
+
+
+def version(name, album="Greatest Hits"):
+    return {"id": name, "name": name, "artists": [{"name": "Queen"}], "album": {"name": album}}
+
+
+@pytest.mark.parametrize(
+    ("name", "album", "unwanted"),
+    [
+        ("Bohemian Rhapsody", "A Night at the Opera", False),
+        ("Bohemian Rhapsody - Remastered 2011", "A Night at the Opera", False),
+        ("Bohemian Rhapsody - Live at Wembley '86", "Live at Wembley '86", True),
+        ("Bohemian Rhapsody (Live)", "Hits", True),
+        ("Bohemian Rhapsody - Live Aid", "Hits", True),
+        ("Love of My Life - Demo", "Hits", True),
+        ("Song - Re-Recorded", "Hits", True),
+        ("Song (Taylor's Version)", "Hits", False),
+        ("Live and Let Die", "Wings Greatest", False),
+        ("Doll Parts", "Live Through This", False),
+        ("Alive", "Ten", False),
+        ("About a Girl", "MTV Unplugged in New York", True),
+        ("Song", "Live at the BBC", True),
+        ("Song", "Hits (Live)", True),
+    ],
+)
+def test_is_unwanted_version(name, album, unwanted):
+    assert spotify.is_unwanted_version(version(name, album)) is unwanted
+
+
+def test_search_passes_over_live_versions():
+    sp = FakeSpotify(
+        {
+            'track:"Bohemian Rhapsody" artist:"Queen"': [
+                version("Bohemian Rhapsody - Live Aid"),
+                version("Bohemian Rhapsody - Remastered 2011"),
+            ]
+        }
+    )
+    assert spotify.search_track(sp, "Queen", "Bohemian Rhapsody") == (
+        "Bohemian Rhapsody - Remastered 2011"
+    )
+
+
+def test_search_tries_the_second_query_before_settling_for_live():
+    sp = FakeSpotify(
+        {
+            'track:"Song" artist:"Queen"': [version("Song - Live")],
+            "Queen Song": [version("Song")],
+        }
+    )
+    assert spotify.search_track(sp, "Queen", "Song") == "Song"
+
+
+def test_search_uses_a_live_version_if_its_all_there_is():
+    sp = FakeSpotify({'track:"Song" artist:"Queen"': [version("Song - Live at Wembley")]})
+    assert spotify.search_track(sp, "Queen", "Song") == "Song - Live at Wembley"
+
+
+def test_results_from_older_search_rules_are_redone():
+    conn = store.connect(":memory:")
+    store.save_track(conn, "Queen", "Song", "old-live-id", 1)  # from before this version
+    sp = FakeSpotify({'track:"Song" artist:"Queen"': [version("Song")]})
+    assert spotify.resolve_tracks(sp, conn, [("Queen", "Song")]) == ["Song"]
+    assert store.load_track_cache(conn)[("Queen", "Song")][2] == spotify.SEARCH_VERSION
