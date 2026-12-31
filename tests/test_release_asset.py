@@ -31,6 +31,7 @@ class Release:
             FAKE=str(self.dir),
             GITHUB_REPOSITORY="o/r",
             FAKE_FAIL=fail,
+            RELEASE_RETRY_DELAY="0",
         )
         if no_release:
             env["FAKE_NO_RELEASE"] = "1"
@@ -133,3 +134,26 @@ def test_backups(release, tmp_path):
     assert release("backup", db, "daily", 1).returncode == 0  # same day: nothing new
     assert names(release) == before
     assert release("backup", db, "daily", 1, fail="api-get").returncode == 1
+
+
+@pytest.mark.parametrize("fail", ["upload-after", "delete-after", "rename-after"])
+def test_put_succeeds_when_gh_errors_after_doing_the_work(release, tmp_path, fail):
+    # GitHub sometimes carries out a request but returns an empty reply
+    add(release, 101, "rock95.jsonl", "old")
+    new = tmp_path / "rock95.jsonl"
+    new.write_text("new buffer")
+    result = release("put", new, fail=fail)
+    assert result.returncode == 0, result.stderr
+    assert "checking the release" in result.stderr
+    assert names(release) == ["rock95.jsonl"]
+    assert content(release, "rock95.jsonl") == b"new buffer"
+
+
+def test_put_still_fails_when_the_upload_never_lands(release, tmp_path):
+    add(release, 101, "data.db", "old")
+    new = tmp_path / "data.db"
+    new.write_text("new")
+    result = release("put", new, fail="upload")
+    assert result.returncode == 1
+    assert "couldn't upload" in result.stderr
+    assert content(release, "data.db") == b"old"  # the old copy is untouched

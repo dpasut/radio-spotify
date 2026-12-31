@@ -8,7 +8,10 @@
 #   release_asset.sh put FILE          replace the asset named after FILE without ever deleting
 #                                      the only copy: upload as NAME.uploading, delete the old
 #                                      NAME, then rename. `get` recovers from NAME.uploading if a
-#                                      run dies between those steps.
+#                                      run dies between those steps. Each step is checked against
+#                                      the release's asset list rather than gh's exit status (the
+#                                      API sometimes does the work but returns an empty reply),
+#                                      and tried up to 3 times.
 #   release_asset.sh backup FILE daily|weekly KEEP
 #                                      add a gzipped copy of FILE for today (data-2026-12-03.db.gz)
 #                                      or this week (data-2026-W49.db.gz) unless it's already
@@ -28,6 +31,14 @@ asset_id() { # NAME -> id, or nothing if there's no such asset. API errors exit 
   json=$(release_json)
   jq -r --arg n "$1" '.assets[] | select(.name == $n) | .id' <<<"$json"
 }
+
+uploaded_size() { # NAME -> size of the fully uploaded asset, or nothing
+  local json
+  json=$(release_json)
+  jq -r --arg n "$1" '.assets[] | select(.name == $n and .state == "uploaded") | .size' <<<"$json"
+}
+
+retry_delay="${RELEASE_RETRY_DELAY:-5}"
 
 download() { # ASSET_NAME DIR SAVE_AS
   local tmp
@@ -68,16 +79,50 @@ case "$cmd" in
   put)
     file="$2"
     name=$(basename "$file")
+    size=$(wc -c <"$file" | tr -d ' ')
     tmp=$(mktemp -d)
     cp "$file" "$tmp/$name.uploading"
-    gh release upload "$tag" --repo "$repo" --clobber "$tmp/$name.uploading"
+
+    # 1. Upload under a temporary name, until it's there in full
+    for try in 1 2 3; do
+      gh release upload "$tag" --repo "$repo" --clobber "$tmp/$name.uploading" ||
+        echo "upload of $name.uploading reported an error; checking the release" >&2
+      got=$(uploaded_size "$name.uploading")
+      [ "$got" = "$size" ] && break
+      if [ "$try" = 3 ]; then
+        echo "couldn't upload $name.uploading (release has '${got}' bytes, expected $size)" >&2
+        exit 1
+      fi
+      sleep "$retry_delay"
+    done
     rm -r "$tmp"
-    old=$(asset_id "$name")
-    if [ -n "$old" ]; then
-      gh api -X DELETE "repos/$repo/releases/assets/$old"
-    fi
-    new=$(asset_id "$name.uploading")
-    gh api -X PATCH "repos/$repo/releases/assets/$new" -f name="$name" --silent
+
+    # 2. Delete the old copy, until it's gone
+    for try in 1 2 3; do
+      old=$(asset_id "$name")
+      [ -z "$old" ] && break
+      if [ "$try" = 3 ]; then
+        echo "couldn't delete the old $name" >&2
+        exit 1
+      fi
+      gh api -X DELETE "repos/$repo/releases/assets/$old" --silent ||
+        echo "deleting the old $name reported an error; checking the release" >&2
+      sleep "$retry_delay"
+    done
+
+    # 3. Rename the new copy, until only NAME is left
+    for try in 1 2 3; do
+      new=$(asset_id "$name.uploading")
+      final=$(asset_id "$name")
+      [ -z "$new" ] && [ -n "$final" ] && break
+      if [ "$try" = 3 ]; then
+        echo "couldn't rename $name.uploading to $name" >&2
+        exit 1
+      fi
+      gh api -X PATCH "repos/$repo/releases/assets/$new" -f name="$name" --silent ||
+        echo "renaming $name.uploading reported an error; checking the release" >&2
+      sleep "$retry_delay"
+    done
     echo "replaced $name on the $tag release"
     ;;
 
